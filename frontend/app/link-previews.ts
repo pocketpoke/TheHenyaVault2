@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { asset, loadPictures, type loadCatalog } from './catalog';
 import { releaseHref, releaseThumbnail, songsAndCovers } from './music-releases';
+import { karaokePreviewHref, karaokePreviewSize, karaokeVideoEmbedsEnabled } from './karaoke-preview';
 
 type Catalog = Awaited<ReturnType<typeof loadCatalog>>;
 export type VaultQuery = Record<string, string | string[] | undefined>;
@@ -35,6 +36,7 @@ export async function linkPreview(path: string[], query: VaultQuery, load: () =>
   let href = sectionPreview ? '/' + section : '/';
   let image = asset('branding', 'home-hero.png');
   let size: { width: number; height: number } | undefined;
+  let video: string | undefined;
   const params = new URLSearchParams();
   if (section === 'pictures' && !detail && typeof query.picture === 'string' && query.picture.length <= 255) {
     const [picture] = await loadPictures([query.picture]);
@@ -83,6 +85,7 @@ export async function linkPreview(path: string[], query: VaultQuery, load: () =>
         title = song.title;
         description = summary(['Karaoke', song.artist && 'Originally by ' + song.artist]);
         image = song.image ?? image;
+        if (song.video && mode !== 'audio' && karaokeVideoEmbedsEnabled()) video = karaokePreviewHref(song.folder);
       }
     }
   }
@@ -93,10 +96,22 @@ export async function linkPreview(path: string[], query: VaultQuery, load: () =>
   description = words(description, 180);
   const origin = process.env.VAULT_ORIGIN || 'http://127.0.0.1:3048';
   const images = [{ url: new URL(image, origin), alt: title, ...size }];
+  const videoUrl = video ? new URL(video, origin) : undefined;
   return {
     title,
     description,
-    openGraph: { type: 'website', siteName, title, description, url: new URL(href, origin), images },
-    twitter: { card: 'summary_large_image', title, description, images },
+    openGraph: {
+      type: videoUrl ? 'video.other' : 'website', siteName, title, description, url: new URL(href, origin), images,
+      videos: videoUrl ? [{ url: videoUrl, secureUrl: videoUrl.protocol === 'https:' ? videoUrl : undefined,
+        type: 'video/mp4', ...karaokePreviewSize }] : undefined,
+    },
+    twitter: { card: videoUrl ? 'player' : 'summary_large_image', title, description, images: videoUrl ? [] : images },
+    other: videoUrl ? {
+      'twitter:player:height': karaokePreviewSize.height,
+      'twitter:player:width': karaokePreviewSize.width,
+      'twitter:player:stream': videoUrl.href,
+      'twitter:player:stream:content_type': 'video/mp4',
+      'twitter:image': '0',
+    } : undefined,
   };
 }

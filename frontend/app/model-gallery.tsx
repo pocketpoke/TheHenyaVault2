@@ -149,7 +149,7 @@ export function ModelDetail({ model, streams, signedIn, canEdit }: { model: Mode
             {canEdit && <ModelEditorButton model={model} />}
             {canOpenDebut && <Button component={Link} prefetch={false} href={'/vods/' + debut} variant="light" leftSection={<Play size={15} />}>Watch debut</Button>}
             {signedIn && <FavoriteButton kind="model" id={model.slug} />}
-            <ShareAction href={'/models/' + encodeURIComponent(model.slug)} title="Share model" />
+            <ShareAction href={'/models/' + encodeURIComponent(model.slug)} title="Share model" variant="light" />
           </Group>
         </header>
         <Tabs defaultValue={toggles.length ? 'showcase' : 'details'} className="model-showcase-tabs">

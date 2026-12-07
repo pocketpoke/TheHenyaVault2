@@ -233,7 +233,9 @@ h1 { font-size: clamp(32px, 4.5vw, 54px); line-height: 1.04; letter-spacing: -.0
 .media-card { display: block; min-width: 0; }
 .cover { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; background: var(--soft); color: var(--accent); border-radius: 11px; }
 .cover :where(img) { width: 100%; height: 100%; object-fit: cover; }
-.cover-play { opacity: 0; transition: opacity .16s ease; position: absolute; top: 50%; left: 50%; translate: -50% -50%; width: 43px; height: 43px; background: #161022d9; color: white; border-radius: 50%; display: grid; place-items: center; }
+.cover-play { opacity: 0; transition: opacity .16s ease; position: absolute; top: 50%; left: 50%; translate: -50% -50%; width: 43px; height: 43px; border-radius: 50%; display: grid; place-items: center; }
+:is(.cover-play, .release-card-share > button) { background: #161022d9; color: white; }
+.release-card-share > button:hover { background: #161022f2; color: white; }
 .media-card:hover .cover-play, .media-card:focus-visible .cover-play { opacity: 1; }
 .media-card h3 { margin-top: 9px; font-size: 15px; font-weight: 700; line-height: 1.37; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .media-card:hover h3 { color: var(--accent); }

@@ -1,6 +1,6 @@
 'use client';
 
-import { ActionIcon, Button, Checkbox, Group, Menu, Modal, TextInput } from '@mantine/core';
+import { ActionIcon, Button, Checkbox, Group, Menu, Modal, TextInput, type ButtonProps } from '@mantine/core';
 import { Clipboard, Download, FileText, Scissors, Share2, Video } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
@@ -21,8 +21,8 @@ function parseTime(value: string) {
   return numbers.reduce((seconds, part) => seconds * 60 + part, 0);
 }
 
-export function ShareAction({ href, title, duration = 0, getTime, iconOnly = false }: {
-  href: string; title: string; duration?: number; getTime?: () => number; iconOnly?: boolean;
+export function ShareAction({ href, title, duration = 0, getTime, iconOnly = false, variant = 'default' }: {
+  href: string; title: string; duration?: number; getTime?: () => number; iconOnly?: boolean; variant?: ButtonProps['variant'];
 }) {
   const [shareOpen, setShareOpen] = useState(false);
   const [shareBase, setShareBase] = useState('');
@@ -50,9 +50,9 @@ export function ShareAction({ href, title, duration = 0, getTime, iconOnly = fal
   }
 
   return <>
-    {iconOnly ? <ActionIcon type="button" size="lg" variant="default" radius="xl"
+    {iconOnly ? <ActionIcon type="button" size={43} variant="transparent" radius="xl"
       aria-label={title} title={title} onClick={openShare}><Share2 size={15} /></ActionIcon>
-      : <Button type="button" size="compact-sm" variant="default" radius="xl"
+      : <Button type="button" size={getTime ? 'compact-sm' : undefined} variant={variant} radius={getTime ? 'xl' : undefined}
         leftSection={<Share2 size={15} />} onClick={openShare}>Share</Button>}
     <Modal opened={shareOpen} onClose={() => setShareOpen(false)} title={title} centered>
       <TextInput label="Share link" value={link} readOnly onFocus={event => event.currentTarget.select()} />
