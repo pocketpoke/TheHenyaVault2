@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { version } from '../package.json';
-import { defaultReleases, releaseThumbnail, songsAndCovers, type MusicRelease } from './music-releases';
+import { defaultReleases, releaseHref, releaseThumbnail, songsAndCovers, type MusicRelease } from './music-releases';
 import { MusicEditorButton } from './music-editor';
 import { GlobalSearch, SearchResults } from './global-search';
 import type { SearchHit } from './search-types';
@@ -16,7 +16,7 @@ import CommunityTagText, { plainCommunityTag } from './community-tag-text';
 import EmoteImage from './emote-image';
 import type { DiscordEmojiIds } from './discord-emojis';
 import WatchPlayer, { type PlayerChapter } from './watch-player';
-import WatchActions from './watch-actions';
+import WatchActions, { ShareAction } from './watch-actions';
 import { StreamCard, date, timestamp } from './stream-card';
 import { ModelDetail, ModelGallery } from './model-gallery';
 import { KaraokeGallery, KaraokePlayer, songHref } from './karaoke';
@@ -426,6 +426,8 @@ export default function Vault({ streams, models, songs, releases = defaultReleas
   const selectedSong = section === 'music' && detail
     ? songs.find(song => song.folder === detail) ?? songs[Number(detail)]
     : null;
+  const selectedRelease = section === 'music' && detail === 'releases' && mode
+    ? releases.find(item => item.videoId === mode) : null;
   const songMode = mode === 'audio' || (!mode && selectedSong && !selectedSong.video) ? 'audio' : 'video';
   const featuredTracks = useMemo(() => [
     ...releases.map(item => ({
@@ -439,7 +441,7 @@ export default function Vault({ streams, models, songs, releases = defaultReleas
       action: song.video ? 'Watch karaoke' : 'Listen to karaoke', external: false,
     })),
   ], [songs, releases]);
-  const onMusicCatalog = section === 'music' && !selectedSong;
+  const onMusicCatalog = section === 'music' && !selectedSong && !selectedRelease;
   const [featuredTrack, setFeaturedTrack] = useState<(typeof featuredTracks)[number]>();
   useEffect(() => {
     if (onMusicCatalog) setFeaturedTrack(featuredTracks[Math.floor(Math.random() * featuredTracks.length)]);
@@ -550,7 +552,19 @@ export default function Vault({ streams, models, songs, releases = defaultReleas
       {section === 'models' && (selectedModel
         ? <ModelDetail key={selectedModel.slug + (selectedModel.editor_revision ?? '')} model={selectedModel} streams={streams} signedIn={Boolean(username)} canEdit={canManageAccounts} />
         : <ModelGallery models={models} search={narrowed} canEdit={canManageAccounts} />)}
-      {section === 'music' && (selectedSong ?
+      {section === 'music' && (selectedRelease ? <>
+        <Link href="/music" className="back" prefetch={false}><ChevronLeft size={17} /> All music</Link>
+        <section className="hero music-release-hero" aria-label={selectedRelease.title}>
+          <img className="hero-art" src={releaseThumbnail(selectedRelease.videoId)} alt="" />
+          <div className="hero-content">
+            <span className="hero-kicker">{selectedRelease.kind}</span>
+            <h1>{selectedRelease.title}</h1>
+            {selectedRelease.collaborators && <p>with {selectedRelease.collaborators}</p>}
+            <Button component="a" href={'https://www.youtube.com/watch?v=' + selectedRelease.videoId}
+              target="_blank" rel="noreferrer" rightSection={<ExternalLink size={15} />}>Watch on YouTube</Button>
+          </div>
+        </section>
+      </> : selectedSong ?
         <KaraokePlayer key={JSON.stringify([route, initialTime])} song={selectedSong} mode={songMode}
           initialTime={initialTime} signedIn={Boolean(username)} /> : <>
         <div className="catalog-page-heading music-page-heading"><h1>Music</h1>{canManageAccounts && <MusicEditorButton />}</div>
@@ -574,8 +588,8 @@ export default function Vault({ streams, models, songs, releases = defaultReleas
           </div>
           {musicFilter !== 'Karaoke' && <section aria-labelledby="releases-heading">
             <div className="section-heading"><h3 id="releases-heading">{songsAndCovers}</h3></div>
-            {matchingReleases.length ? <div className="media-grid">{matchingReleases.map(item =>
-              <a className="media-card" href={'https://www.youtube.com/watch?v=' + item.videoId} target="_blank" rel="noreferrer" key={item.videoId}>
+            {matchingReleases.length ? <div className="media-grid">{matchingReleases.map(item => <div className="release-card" key={item.videoId}>
+              <a className="media-card" href={'https://www.youtube.com/watch?v=' + item.videoId} target="_blank" rel="noreferrer">
                 <div className="cover music-cover release-cover">
                   <img src={releaseThumbnail(item.videoId)} alt="" loading="lazy" />
                   <span className="cover-play" aria-hidden="true"><Play size={18} fill="currentColor" /></span>
@@ -583,7 +597,11 @@ export default function Vault({ streams, models, songs, releases = defaultReleas
                 <h3>{item.title}</h3>
                 {item.collaborators && <p>with {item.collaborators}</p>}
                 <p>{item.kind}<span>·</span>YouTube <ExternalLink size={12} aria-hidden="true" /></p>
-              </a>)}</div> : <p className="empty">No songs or covers match your search.</p>}
+              </a>
+              <div className="release-card-share">
+                <ShareAction href={releaseHref(item.videoId)} title={'Share ' + item.title} iconOnly />
+              </div>
+            </div>)}</div> : <p className="empty">No songs or covers match your search.</p>}
           </section>}
           {musicFilter !== songsAndCovers && <KaraokeGallery songs={matchingKaraoke} search={narrowed} />}
         </section>

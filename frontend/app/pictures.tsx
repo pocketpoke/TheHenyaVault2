@@ -7,6 +7,7 @@ import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FavoriteButton } from './account-controls';
+import { ShareAction } from './watch-actions';
 import type { Picture } from './catalog';
 
 const batchSize = 60;
@@ -228,6 +229,7 @@ export function Pictures({ images: initialImages, signedIn, canEdit }: { images:
               {canEdit && <Button color="red" variant="light" loading={deleting} leftSection={<Trash2 size={16} />}
                 onClick={() => { void removePicture(image); }}>Delete</Button>}
               {signedIn && <FavoriteButton key={image.filename} kind="picture" id={image.filename} />}
+              <ShareAction href={'/pictures?' + new URLSearchParams({ picture: image.filename })} title="Share picture" />
               <Button component="a" href={image.url} target="_blank" rel="noreferrer" variant="default"
                 rightSection={<ArrowUpRight size={16} />}>Open full size</Button>
             </Group>

@@ -1,4 +1,5 @@
 export const songsAndCovers = 'Songs & Covers';
+export const releaseHref = (videoId: string) => '/music/releases/' + encodeURIComponent(videoId);
 export const releaseThumbnail = (videoId: string) => `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`;
 export type MusicRelease = { title: string; videoId: string; kind: 'Cover' | 'Original song'; collaborators?: string };
 export const defaultReleases: MusicRelease[] = [

@@ -3,6 +3,7 @@
 import { Badge, Button, Group, SegmentedControl, Select, Tabs } from '@mantine/core';
 import { FavoriteButton } from './account-controls';
 import { ModelEditorButton } from './model-editor';
+import { ShareAction } from './watch-actions';
 import { ChevronLeft, ExternalLink, Play, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -144,11 +145,12 @@ export function ModelDetail({ model, streams, signedIn, canEdit }: { model: Mode
           {model.type && <Badge variant="light" className="models-format">{model.type}</Badge>}
           <h1>{name}</h1>
           {model.released && <p>Debuted {model.released}</p>}
-          {(canOpenDebut || signedIn || canEdit) && <Group mt="md" gap={8}>
+          <Group mt="md" gap={8}>
             {canEdit && <ModelEditorButton model={model} />}
             {canOpenDebut && <Button component={Link} prefetch={false} href={'/vods/' + debut} variant="light" leftSection={<Play size={15} />}>Watch debut</Button>}
             {signedIn && <FavoriteButton kind="model" id={model.slug} />}
-          </Group>}
+            <ShareAction href={'/models/' + encodeURIComponent(model.slug)} title="Share model" />
+          </Group>
         </header>
         <Tabs defaultValue={toggles.length ? 'showcase' : 'details'} className="model-showcase-tabs">
           <Tabs.List>

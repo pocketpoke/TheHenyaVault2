@@ -260,6 +260,9 @@ h1 { font-size: clamp(32px, 4.5vw, 54px); line-height: 1.04; letter-spacing: -.0
 .timeline-item time { color: var(--accent); font-variant-numeric: tabular-nums; }
 .music-cover { background: radial-gradient(ellipse at 40% 15%, var(--active), var(--surface)); }
 .release-cover > img { position: absolute; inset: 0; object-position: center; }
+.release-card { position: relative; min-width: 0; }
+.release-card-share { position: absolute; top: 6px; right: 6px; z-index: 1; }
+.music-release-hero h1 { line-height: 1.05; font-size: clamp(28px, 4vw, 54px); }
 .karaoke-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .karaoke-audio { border-radius: 13px; overflow: hidden; }
 .karaoke-audio .cover, .karaoke-audio .vault-player { border-radius: 0; }

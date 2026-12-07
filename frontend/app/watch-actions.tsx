@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Checkbox, Group, Menu, Modal, TextInput } from '@mantine/core';
+import { ActionIcon, Button, Checkbox, Group, Menu, Modal, TextInput } from '@mantine/core';
 import { Clipboard, Download, FileText, Scissors, Share2, Video } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
@@ -21,8 +21,8 @@ function parseTime(value: string) {
   return numbers.reduce((seconds, part) => seconds * 60 + part, 0);
 }
 
-export function ShareAction({ href, title, duration, getTime }: {
-  href: string; title: string; duration: number; getTime: () => number;
+export function ShareAction({ href, title, duration = 0, getTime, iconOnly = false }: {
+  href: string; title: string; duration?: number; getTime?: () => number; iconOnly?: boolean;
 }) {
   const [shareOpen, setShareOpen] = useState(false);
   const [shareBase, setShareBase] = useState('');
@@ -34,7 +34,7 @@ export function ShareAction({ href, title, duration, getTime }: {
 
   function openShare() {
     setShareBase(window.location.origin);
-    setShareTime(Math.floor(getTime()));
+    setShareTime(Math.floor(getTime?.() ?? 0));
     setIncludeTime(false);
     setCopyMessage('');
     setShareOpen(true);
@@ -50,12 +50,14 @@ export function ShareAction({ href, title, duration, getTime }: {
   }
 
   return <>
-    <Button type="button" size="compact-sm" variant="default" radius="xl"
-      leftSection={<Share2 size={15} />} onClick={openShare}>Share</Button>
+    {iconOnly ? <ActionIcon type="button" size="lg" variant="default" radius="xl"
+      aria-label={title} title={title} onClick={openShare}><Share2 size={15} /></ActionIcon>
+      : <Button type="button" size="compact-sm" variant="default" radius="xl"
+        leftSection={<Share2 size={15} />} onClick={openShare}>Share</Button>}
     <Modal opened={shareOpen} onClose={() => setShareOpen(false)} title={title} centered>
       <TextInput label="Share link" value={link} readOnly onFocus={event => event.currentTarget.select()} />
-      <Checkbox mt="md" label={'Start at ' + timeLabel(shareTime)} checked={includeTime} disabled={duration <= 0}
-        onChange={event => { setIncludeTime(event.currentTarget.checked); setCopyMessage(''); }} />
+      {getTime && <Checkbox mt="md" label={'Start at ' + timeLabel(shareTime)} checked={includeTime} disabled={duration <= 0}
+        onChange={event => { setIncludeTime(event.currentTarget.checked); setCopyMessage(''); }} />}
       <div className="watch-dialog-footer">
         <span role="status">{copyMessage}</span>
         <Button leftSection={<Clipboard size={16} />} onClick={copyLink}>Copy link</Button>
