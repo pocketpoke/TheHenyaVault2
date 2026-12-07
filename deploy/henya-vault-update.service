@@ -1,0 +1,11 @@
+[Unit]
+Description=Update the Henya Vault web service from a stable release
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+EnvironmentFile=-/srv/henya-vault/updater.env
+ExecStart=/usr/bin/python3 /usr/local/lib/henya-vault/update.py --root /srv/henya-vault/updates --project henya-vault --compose-env /srv/henya-vault/compose.env

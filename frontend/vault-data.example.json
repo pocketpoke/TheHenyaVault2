@@ -1,0 +1,11 @@
+{
+  "administrators": [],
+  "archiveDir": "../ghost-filesystem",
+  "assetsDir": "../snapshots",
+  "accountsDb": ".account-data/accounts.db",
+  "headpatDb": ".headpat-data/headpat.db",
+  "emoteCacheDir": ".emote-cache",
+  "recorderStateDir": ".recorder-data",
+  "liveRecordingsDir": "../ghost-filesystem/Live Recordings",
+  "archivedRecordingsDir": "../ghost-filesystem/Archived Live Recordings"
+}

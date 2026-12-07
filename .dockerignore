@@ -1,0 +1,17 @@
+.git
+snapshots
+ghost-filesystem
+**/node_modules
+**/.next
+**/.account-data
+**/.headpat-data
+**/.recorder-data
+**/.emote-cache
+**/__pycache__
+**/*.db
+**/*.db-*
+**/.env
+**/.env.*
+frontend/vault-data.json
+frontend/public/music
+deploy/local-*.md

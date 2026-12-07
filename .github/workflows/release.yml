@@ -1,0 +1,99 @@
+name: Build and release
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: ['**']
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install locked dependencies
+        run: |
+          npm install --global "$(node -p 'require("./package.json").packageManager')"
+          pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Smoke test without archive or account data
+        run: |
+          pnpm start --hostname 127.0.0.1 --port 3048 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          base=http://127.0.0.1:3048
+          curl --fail --silent --show-error --retry 10 --retry-connrefused "$base/" -o /tmp/vault-home.html
+          grep -Fq 'Everything Henya, all of the time, forever dayo.' /tmp/vault-home.html
+          grep -Fq "$(node -p 'require("./package.json").version')" /tmp/vault-home.html
+          test "$(curl -fsS "$base/api/search?q=unmatchable-example")" = '[]'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/sample?platform=twitch&kind=video")" = '404'
+
+  release:
+    if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
+    needs: [build, container]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify tag and package tracked source
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          version="$(node -p 'require("./frontend/package.json").version')"
+          TAG="v$version"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && ( "$REF_TYPE" != tag || "$REF_NAME" == "$TAG" ) ]] || {
+            echo 'Release tag must match the package version as vMAJOR.MINOR.PATCH.' >&2
+            exit 1
+          }
+          git ls-tree -r --name-only HEAD > /tmp/vault-tracked-files
+          if grep -Ei '(^|/)(snapshots|ghost-filesystem|public/music|\.(account-data|headpat-data|recorder-data|emote-cache|next)|node_modules|__pycache__)(/|$)|\.(db|sqlite|sqlite3)(-[^/]*)?$|(^|/)\.env($|\.)|^deploy/local-|^frontend/vault-data\.json$' /tmp/vault-tracked-files | grep -vE '(^|/)\.env\.example$'; then
+            echo 'Runtime or test data is tracked in this tag.' >&2
+            exit 1
+          fi
+          bundle="henya-vault-$TAG.tar.gz"
+          git archive --format=tar.gz --prefix="henya-vault-$TAG/" --output="$bundle" HEAD
+          sha256sum "$bundle" > "$bundle.sha256"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bundle="henya-vault-$TAG.tar.gz"
+          if gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+            echo "Release $TAG already exists."
+            exit 0
+          fi
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            gh release create "$TAG" "$bundle" "$bundle.sha256" --verify-tag --generate-notes --title "$TAG"
+          else
+            gh release create "$TAG" "$bundle" "$bundle.sha256" --target "$GITHUB_SHA" --generate-notes --title "$TAG"
+          fi
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and smoke-test the production image
+        run: |
+          docker build -t henya-vault:ci .
+          docker run --rm --entrypoint python henya-vault:ci --version
+          docker run --rm --entrypoint streamlink henya-vault:ci --version
+          server=$(docker run -d -p 127.0.0.1:3048:5000 henya-vault:ci)
+          trap 'docker rm -f "$server" >/dev/null' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:3048/ -o /tmp/vault-container-home.html
+          grep -Fq 'Everything Henya, all of the time, forever dayo.' /tmp/vault-container-home.html

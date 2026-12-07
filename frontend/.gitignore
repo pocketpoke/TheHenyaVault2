@@ -1,0 +1,8 @@
+node_modules/
+.next/
+next-env.d.ts
+.emote-cache/
+.account-data/
+.headpat-data/
+.recorder-data/
+headpat/__pycache__/

@@ -1,0 +1,40 @@
+services:
+  web:
+    image: ${VAULT_IMAGE:-henya-vault:local}
+    build: .
+    restart: unless-stopped
+    env_file: ${VAULT_SERVICE_ENV:?Set VAULT_SERVICE_ENV to the private service environment file}
+    environment:
+      VAULT_DATA_CONFIG: /vault/vault-data.json
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 4
+    volumes:
+      - ${VAULT_STATE_ROOT:?Set VAULT_STATE_ROOT}:/vault
+      - ${VAULT_MEDIA_ROOT:?Set VAULT_MEDIA_ROOT}:/archive
+    networks:
+      edge:
+        aliases: [henya-vault-next]
+
+  recorder:
+    profiles: [recorder]
+    image: ${VAULT_RECORDER_IMAGE:-henya-vault:local}
+    restart: unless-stopped
+    env_file: ${VAULT_SERVICE_ENV:?Set VAULT_SERVICE_ENV to the private service environment file}
+    environment:
+      VAULT_DATA_CONFIG: /vault/vault-data.json
+      TWITCHDL_BIN: /vault/bin/TwitchDownloaderCLI
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ${VAULT_STATE_ROOT:?Set VAULT_STATE_ROOT}:/vault
+      - ${VAULT_MEDIA_ROOT:?Set VAULT_MEDIA_ROOT}:/archive
+    working_dir: /app
+    command: ["python", "-m", "recorder.worker"]
+
+networks:
+  edge:
+    external: true
+    name: henyavault-edge
