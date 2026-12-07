@@ -1,19 +1,14 @@
-import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, realpath, rename, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { promisify } from 'node:util';
-import { path as bundledFfmpeg } from '@ffmpeg-installer/ffmpeg';
 import { dataPaths } from './data-config';
-import { karaokePreviewSize, karaokeVideoEmbedsEnabled } from './karaoke-preview';
+import { karaokeVideoEmbedsEnabled } from './karaoke-preview';
+import { encodeKaraokePreview } from './karaoke-preview-encoder';
 import { mediaResponse } from './media-response';
 import { loadKaraokeEntries } from './music-editor-store';
 
-const run = promisify(execFile);
 const jobs = new Map<string, Promise<void>>();
-const sizeLimit = 25 * 1024 ** 2;
 const cache = path.join(dataPaths.assetsDir, '.karaoke-previews');
-const { width, height } = karaokePreviewSize;
 
 function isComponent(name: string) {
   return !!name && name !== '.' && name !== '..' && !/[/\\:\x00]/.test(name);
@@ -23,15 +18,7 @@ async function makePreview(source: string, output: string) {
   await mkdir(cache, { recursive: true });
   const temp = path.join(cache, randomUUID() + '.mp4');
   try {
-    await run(process.env.FFMPEG_PATH || bundledFfmpeg, [
-      '-nostdin', '-loglevel', 'error', '-i', source, '-map', '0:v:0', '-map', '0:a:0?',
-      '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`,
-      '-r', '24', '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
-      '-b:v', '240k', '-maxrate', '320k', '-bufsize', '640k', '-c:a', 'aac', '-b:a', '64k',
-      '-map_metadata', '-1', '-map_chapters', '-1', '-movflags', '+faststart', temp,
-    ], { timeout: 180_000 });
-    const { size } = await stat(temp);
-    if (!size || size > sizeLimit) throw new Error('Karaoke preview exceeds size limits');
+    await encodeKaraokePreview(source, temp);
     await rename(temp, output);
   } finally {
     await unlink(temp).catch(() => {});
@@ -57,7 +44,12 @@ export async function karaokePreviewResponse(request: Request, filename: string)
   if (!info?.isFile() || !info.size) return notFound();
 
   const key = createHash('sha256').update(JSON.stringify(['full-v1', source, info.size, info.mtimeMs, info.ctimeMs])).digest('hex');
-  const output = path.join(cache, key + '.mp4');
+  const prepared = entry.preview && isComponent(entry.preview) && /\.mp4$/i.test(entry.preview)
+    ? await realpath(path.join(root, folder, entry.preview)).catch(() => null) : null;
+  const preparedInfo = prepared && path.dirname(prepared) === path.dirname(source)
+    ? await stat(prepared).catch(() => null) : null;
+  const output = prepared && preparedInfo?.isFile() && preparedInfo.size && preparedInfo.mtimeMs >= info.mtimeMs
+    ? prepared : path.join(cache, key + '.mp4');
   try {
     if (!(await stat(output).catch(() => null))?.isFile()) {
       let job = jobs.get(key);

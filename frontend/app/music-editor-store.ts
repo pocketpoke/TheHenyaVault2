@@ -8,17 +8,18 @@ import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { path as bundledFfmpeg } from '@ffmpeg-installer/ffmpeg';
 import { dataPaths } from './data-config';
+import { encodeKaraokePreview } from './karaoke-preview-encoder';
 import { defaultReleases, type MusicRelease } from './music-releases';
 
 export type KaraokeEntry = {
   folder: string; song: string; artist: string; hidden: number;
-  video: string | null; audio: string | null; thumbnail?: string | null;
+  video: string | null; audio: string | null; thumbnail?: string | null; preview?: string;
 };
 const karaokeFile = path.join(dataPaths.assetsDir, 'karaoke-catalog.json');
 const releaseFile = path.join(dataPaths.assetsDir, 'music-releases.json');
 const run = promisify(execFile);
 const uploadLimit = 2 * 1024 ** 3;
-const mediaNames = { video: 'video.mp4', audio: 'audio.m4a', thumbnail: 'thumbnail.jpg' };
+const mediaNames = { video: 'video.mp4', audio: 'audio.m4a', thumbnail: 'thumbnail.jpg', preview: 'embed-full-v1.mp4' };
 
 export class MusicEditError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
@@ -101,11 +102,17 @@ async function prepareKaraoke(directory: string, body: ReadableStream<Uint8Array
   try {
     await ffmpeg(['-map', '0:a:0', '-c:a', 'copy', '-movflags', '+faststart', path.join(/* turbopackIgnore: true */ directory, mediaNames.audio)]);
     await ffmpeg(['-map', '0:v:0', '-frames:v', '1', '-vf', 'scale=min(640\\,iw):-2', '-q:v', '3', path.join(/* turbopackIgnore: true */ directory, mediaNames.thumbnail)]);
-    for (const filename of Object.values(mediaNames)) {
+    for (const filename of [mediaNames.video, mediaNames.audio, mediaNames.thumbnail]) {
       if (!(await stat(path.join(directory, filename))).size) throw new Error('Empty media');
     }
   } catch {
     throw new MusicEditError('Could not extract audio and a thumbnail. Use an MP4 with a video track and audio compatible with M4A, such as AAC.');
+  }
+  try {
+    await encodeKaraokePreview(video, path.join(/* turbopackIgnore: true */ directory, mediaNames.preview), signal);
+  } catch (error) {
+    console.error('Could not prepare Karaoke upload embed', error);
+    throw new MusicEditError('Could not prepare the Karaoke embed. Use a video that can be compressed to 25 MiB.');
   }
 }
 
