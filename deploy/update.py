@@ -95,7 +95,13 @@ def release_source(github, release, directory):
             if (parts[0] != prefix or any(part in {"..", "."} for part in parts)
                     or not (member.isfile() or member.isdir())):
                 raise ValueError("Invalid path or file type in release archive.")
-        bundle.extractall(directory, members=members, filter="data")
+        # The service keeps its state private, but extracted directories must
+        # be traversable by the unprivileged user in the built image.
+        previous_umask = os.umask(0o022)
+        try:
+            bundle.extractall(directory, members=members, filter="data")
+        finally:
+            os.umask(previous_umask)
     release_path = directory / prefix
     if package_tag(release_path) != tag or not (release_path / "compose.production.yml").is_file():
         raise ValueError("Release contents do not match the published version.")
@@ -119,6 +125,10 @@ def verify(container, tag):
             docker("exec", container, "node", "-e", CHECK_HEALTH, tag[1:], capture=True)
             return
         except subprocess.CalledProcessError:
+            running = docker("inspect", "--format", "{{.State.Running}}", container, capture=True).strip()
+            if running != "true":
+                docker("logs", "--tail", "20", container)
+                break
             time.sleep(2)
     raise RuntimeError(f"Container did not report a healthy {tag}.")
 
@@ -184,11 +194,11 @@ def run_update(args, github):
         if directory.exists() and (directory / ".release-checksum").read_text("ascii") != checksum:
             raise ValueError(f"Release {tag} was republished with different contents.")
         docker("build", "--tag", image, str(source))
-        candidate = docker("run", "--detach", "--rm", image, capture=True).strip()
+        candidate = docker("run", "--detach", image, capture=True).strip()
         try:
             verify(candidate, tag)
         finally:
-            docker("stop", candidate)
+            docker("rm", "--force", candidate)
         if not directory.exists():
             (source / ".release-checksum").write_text(checksum, encoding="ascii")
             source.rename(directory)
