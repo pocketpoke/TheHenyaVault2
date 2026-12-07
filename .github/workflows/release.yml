@@ -116,3 +116,4 @@ jobs:
           trap 'docker rm -f "$server" >/dev/null' EXIT
           curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:3048/ -o /tmp/vault-container-home.html
           grep -Fq 'Everything Henya, all of the time, forever dayo.' /tmp/vault-container-home.html
+          curl -fsS http://127.0.0.1:3048/api/health | grep -Fq "\"version\":\"$(node -p 'require(\"./frontend/package.json\").version')\""
