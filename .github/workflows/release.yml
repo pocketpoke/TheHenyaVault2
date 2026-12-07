@@ -113,7 +113,7 @@ jobs:
           docker run --rm --entrypoint python henya-vault:ci --version
           docker run --rm --entrypoint streamlink henya-vault:ci --version
           server=$(docker run -d -p 127.0.0.1:3048:5000 henya-vault:ci)
-          trap 'docker rm -f "$server" >/dev/null' EXIT
-          curl --fail --silent --show-error --retry 10 --retry-connrefused http://127.0.0.1:3048/ -o /tmp/vault-container-home.html
+          trap 'status=$?; if [[ "$status" -ne 0 ]]; then docker logs "$server"; fi; docker rm -f "$server" >/dev/null' EXIT
+          curl --fail --silent --show-error --max-time 5 --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:3048/ -o /tmp/vault-container-home.html
           grep -Fq 'Everything Henya, all of the time, forever dayo.' /tmp/vault-container-home.html
           curl -fsS http://127.0.0.1:3048/api/health | grep -Fq "\"version\":\"$(node -p 'require(\"./frontend/package.json\").version')\""
