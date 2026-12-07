@@ -17,7 +17,14 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the workflow commit
+        working-directory: ${{ github.workspace }}
+        run: |
+          git clone --no-checkout -- "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" .
+          if ! git cat-file -e "${GITHUB_SHA}^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$GITHUB_REF"
+          fi
+          git checkout --detach "$GITHUB_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -45,7 +52,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the workflow commit
+        run: |
+          git clone --no-checkout -- "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" .
+          if ! git cat-file -e "${GITHUB_SHA}^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$GITHUB_REF"
+          fi
+          git checkout --detach "$GITHUB_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -87,7 +100,13 @@ jobs:
   container:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the workflow commit
+        run: |
+          git clone --no-checkout -- "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" .
+          if ! git cat-file -e "${GITHUB_SHA}^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$GITHUB_REF"
+          fi
+          git checkout --detach "$GITHUB_SHA"
       - name: Build and smoke-test the production image
         run: |
           docker build -t henya-vault:ci .
