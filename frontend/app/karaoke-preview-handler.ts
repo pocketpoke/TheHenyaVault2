@@ -4,10 +4,10 @@ import { mkdir, realpath, rename, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { path as bundledFfmpeg } from '@ffmpeg-installer/ffmpeg';
-import { dataPaths } from '../../data-config';
-import { karaokePreviewSize, karaokeVideoEmbedsEnabled } from '../../karaoke-preview';
-import { mediaResponse } from '../../media-response';
-import { loadKaraokeEntries } from '../../music-editor-store';
+import { dataPaths } from './data-config';
+import { karaokePreviewSize, karaokeVideoEmbedsEnabled } from './karaoke-preview';
+import { mediaResponse } from './media-response';
+import { loadKaraokeEntries } from './music-editor-store';
 
 const run = promisify(execFile);
 const jobs = new Map<string, Promise<void>>();
@@ -42,8 +42,7 @@ async function publicEntry(folder: string) {
   return (await loadKaraokeEntries()).find(item => item.folder === folder && !item.hidden);
 }
 
-export async function GET(request: Request, { params }: { params: Promise<{ filename: string }> }) {
-  const { filename } = await params;
+export async function karaokePreviewResponse(request: Request, filename: string) {
   const folder = filename.slice(0, -4);
   const notFound = () => new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   if (!karaokeVideoEmbedsEnabled() || !filename.endsWith('.mp4') || !isComponent(folder)) return notFound();
@@ -78,5 +77,3 @@ export async function GET(request: Request, { params }: { params: Promise<{ file
     return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } });
   }
 }
-
-export const HEAD = GET;

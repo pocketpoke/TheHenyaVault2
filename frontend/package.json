@@ -1,6 +1,6 @@
 {
   "name": "henya-vault-frontend",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "packageManager": "pnpm@11.25.0",
   "engines": {
     "node": ">=24 <25"
