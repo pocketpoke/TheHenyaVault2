@@ -7,5 +7,5 @@ export function karaokeVideoEmbedsEnabled() {
 }
 
 export function karaokePreviewHref(folder: string) {
-  return '/karaoke-preview/' + encodeURIComponent(folder) + '.mp4';
+  return '/karaoke-preview/' + encodeURIComponent(folder) + '.mp4?profile=full';
 }

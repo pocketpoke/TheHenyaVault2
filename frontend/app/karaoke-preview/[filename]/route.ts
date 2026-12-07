@@ -11,7 +11,7 @@ import { loadKaraokeEntries } from '../../music-editor-store';
 
 const run = promisify(execFile);
 const jobs = new Map<string, Promise<void>>();
-const sizeLimit = 2 * 1024 ** 2;
+const sizeLimit = 25 * 1024 ** 2;
 const cache = path.join(dataPaths.assetsDir, '.karaoke-previews');
 const { width, height } = karaokePreviewSize;
 
@@ -24,12 +24,12 @@ async function makePreview(source: string, output: string) {
   const temp = path.join(cache, randomUUID() + '.mp4');
   try {
     await run(process.env.FFMPEG_PATH || bundledFfmpeg, [
-      '-nostdin', '-loglevel', 'error', '-i', source, '-t', '20', '-map', '0:v:0', '-map', '0:a:0?',
+      '-nostdin', '-loglevel', 'error', '-i', source, '-map', '0:v:0', '-map', '0:a:0?',
       '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`,
       '-r', '24', '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
-      '-b:v', '480k', '-maxrate', '600k', '-bufsize', '1200k', '-c:a', 'aac', '-b:a', '64k',
+      '-b:v', '240k', '-maxrate', '320k', '-bufsize', '640k', '-c:a', 'aac', '-b:a', '64k',
       '-map_metadata', '-1', '-map_chapters', '-1', '-movflags', '+faststart', temp,
-    ], { timeout: 60_000 });
+    ], { timeout: 180_000 });
     const { size } = await stat(temp);
     if (!size || size > sizeLimit) throw new Error('Karaoke preview exceeds size limits');
     await rename(temp, output);
@@ -57,7 +57,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ file
   const info = await stat(source).catch(() => null);
   if (!info?.isFile() || !info.size) return notFound();
 
-  const key = createHash('sha256').update(JSON.stringify(['preview-v1', source, info.size, info.mtimeMs, info.ctimeMs])).digest('hex');
+  const key = createHash('sha256').update(JSON.stringify(['full-v1', source, info.size, info.mtimeMs, info.ctimeMs])).digest('hex');
   const output = path.join(cache, key + '.mp4');
   try {
     if (!(await stat(output).catch(() => null))?.isFile()) {
