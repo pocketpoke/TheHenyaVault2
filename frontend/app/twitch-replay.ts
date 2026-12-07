@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { sampleChat } from './sample-files';
+import { sampleMode } from './sample-mode';
 import { cachedBytes, fetchProviderBytes, imageType } from './emote-cache';
 
 type EmbeddedImage = { id: string; name?: string; data?: string };
@@ -66,6 +68,7 @@ async function loadSevenTv(channelId?: number) {
 }
 
 export async function archivedEmote(kind: 'archive-twitch' | 'archive-third-party', id: string) {
+  if (!sampleMode || /^sha256-[a-f0-9]{64}$/.test(id)) return null; // Archive images are cached during replay parsing.
   const data = (await loadArchive()).embeddedData;
   const list = kind === 'archive-twitch' ? data?.firstParty : data?.thirdParty;
   const encoded = list?.find(emote => emote.id === id)?.data;
@@ -80,38 +83,59 @@ function emoteUrl(provider: string, id: string) {
 
 export async function readTwitchChat(file?: string) {
   const { comments, streamer, embeddedData } = file ? JSON.parse(await readFile(file, 'utf8')) as ArchiveChat : await loadArchive();
-  if (file) return comments.flatMap(({ content_offset_seconds: seconds, commenter, message }) =>
-    Number.isFinite(seconds) && message?.body
-      ? [{ seconds, author: commenter?.display_name || 'Twitch viewer', text: message.body }] : [])
-    .sort((a, b) => a.seconds - b.seconds);
-  const native = new Set((embeddedData?.firstParty ?? []).filter(item => item.data).map(item => item.id));
+  const native = new Map((embeddedData?.firstParty ?? []).filter(item => item.data).map(item => [item.id, item]));
   const historical = new Map((embeddedData?.thirdParty ?? [])
-    .filter(item => item.name && item.data && embeddedEmoteId.test(item.id))
-    .map(item => [item.name!, item.id]));
-  const sevenTv = await loadSevenTv(streamer?.id);
+    .filter(item => item.name && item.data)
+    .map(item => [item.name!, item]));
+  const channel = Number(streamer?.id);
+  const sevenTv = await loadSevenTv(channel);
+  const embedded = new Map<EmbeddedImage, string | undefined>();
+  const cache = new Map<string, Buffer>();
+
+  function embeddedUrl(provider: 'archive-twitch' | 'archive-third-party', entry: EmbeddedImage) {
+    if (embedded.has(entry)) return embedded.get(entry);
+    let url: string | undefined;
+    if (typeof entry.data === 'string' && entry.data.length <= 3_000_000) {
+      const bytes = Buffer.from(entry.data, 'base64');
+      if (imageType(bytes)) {
+        const id = 'sha256-' + createHash('sha256').update(bytes).digest('hex');
+        cache.set('images/' + provider + '/' + id, bytes);
+        url = emoteUrl(provider, id);
+      }
+    }
+    embedded.set(entry, url);
+    return url;
+  }
 
   function textFragments(text: string): ChatFragment[] {
     return text.split(/(\s+)/).filter(Boolean).map(word => {
       const stored = historical.get(word);
-      if (stored) return { text: word, emote: emoteUrl('archive-third-party', stored) };
+      const embedded = stored && embeddedUrl('archive-third-party', stored);
+      if (embedded) return { text: word, emote: embedded };
       const id = sevenTv.get(word);
       return id ? { text: word, emote: emoteUrl('7tv', id) } : { text: word };
     });
   }
 
-  return comments.flatMap(comment => {
+  const messages = comments.flatMap(comment => {
     const { content_offset_seconds: seconds, commenter, message } = comment;
     if (!Number.isFinite(seconds) || !message?.body) return [];
     const fragments = message.fragments?.length ? message.fragments : [{ text: message.body }];
     const rendered = fragments.flatMap(fragment => {
       const text = fragment.text ?? '';
       const id = fragment.emoticon?.emoticon_id;
-      if (id && native.has(id) && embeddedEmoteId.test(id)) {
-        return [{ text, emote: emoteUrl('archive-twitch', id) }];
-      }
+      const stored = id && native.get(id);
+      const embedded = stored && embeddedUrl('archive-twitch', stored);
+      if (embedded) return [{ text, emote: embedded }];
       if (id && twitchEmoteId.test(id)) return [{ text, emote: emoteUrl('twitch', id) }];
       return textFragments(text);
     });
-    return [{ seconds, author: commenter?.display_name || 'Twitch viewer', text: message.body, fragments: rendered }];
+    return [{ seconds, author: commenter?.display_name || 'Twitch viewer', text: message.body,
+      fragments: rendered.some(fragment => fragment.emote) ? rendered : undefined }];
   }).sort((a, b) => a.seconds - b.seconds);
+  const images = [...cache];
+  for (let i = 0; i < images.length; i += 24) {
+    await Promise.allSettled(images.slice(i, i + 24).map(([key, bytes]) => cachedBytes(key, async () => bytes)));
+  }
+  return messages;
 }

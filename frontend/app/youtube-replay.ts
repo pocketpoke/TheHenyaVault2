@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { sampleChat } from './sample-files';
+import { cachedBytes, readCachedBytes } from './emote-cache';
+import { sampleMode } from './sample-mode';
 import type { ChatFragment } from './twitch-replay';
 
 type Thumbnail = { url: string; width?: number };
@@ -81,10 +83,21 @@ function loadReplay() {
 }
 
 export async function readYoutubeChat(file?: string) {
-  if (file) return (await parseReplay(file)).messages.map(({ seconds, author, text }) => ({ seconds, author, text }));
-  return (await loadReplay()).messages;
+  const { images, messages } = await (file ? parseReplay(file) : loadReplay());
+  const sources = [...images];
+  for (let i = 0; i < sources.length; i += 24) {
+    await Promise.allSettled(sources.slice(i, i + 24).map(([id, image]) =>
+      cachedBytes('sources/youtube/' + id, async () => Buffer.from(image.href))));
+  }
+  return messages;
 }
 
 export async function youtubeEmoteSource(id: string) {
-  return (await loadReplay()).images.get(id);
+  if (!/^[a-f0-9]{64}$/.test(id)) return;
+  const stored = await readCachedBytes('sources/youtube/' + id);
+  if (stored) {
+    const image = safeThumbnail(stored.toString('utf8'));
+    if (image && createHash('sha256').update(image.href).digest('hex') === id) return image;
+  }
+  if (sampleMode) return (await loadReplay()).images.get(id);
 }

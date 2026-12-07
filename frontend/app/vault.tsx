@@ -82,7 +82,7 @@ function SidebarContents({ section, onNavigate, onThemeToggle, collapsed = false
         <Sun className="theme-sun" size={17} aria-hidden="true" /><span className="theme-sun">Light mode</span>
       </Button>
       <div className="sidebar-foot">
-        <strong>The Henya Vault</strong>
+        <strong>The Henya Vault<sup className="brand-exponent">2</sup></strong>
         <span>Version: {version}</span>
       </div>
     </div>
@@ -486,8 +486,8 @@ export default function Vault({ streams, models, songs, releases = defaultReleas
       <div className="brand">
         <ActionIcon className="mobile-menu" variant="subtle" aria-label="Open navigation" aria-expanded={mobile && smallScreen}
           onClick={() => setMobile(true)}><Menu size={22} /></ActionIcon>
-        <Link href="/" prefetch={false} aria-label="The Henya Vault" onClick={chooseSection}>
-          <img src={brand('logo.svg')} alt="" /><span className="brand-wordmark">The Henya Vault</span>
+        <Link href="/" prefetch={false} aria-label="The Henya Vault squared" onClick={chooseSection}>
+          <img src={brand('logo.svg')} alt="" /><span className="brand-wordmark">The Henya Vault<sup className="brand-exponent">2</sup></span>
         </Link>
       </div>
       <GlobalSearch key={onSearch ? searchQuery : route} initialQuery={onSearch ? searchQuery : ''} />

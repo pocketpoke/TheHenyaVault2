@@ -7,6 +7,15 @@ const root = dataPaths.emoteCacheDir;
 const pending = new Map<string, Promise<Buffer>>();
 const retryAfter = new Map<string, number>();
 
+export async function readCachedBytes(key: string): Promise<Buffer | null> {
+  try {
+    return await readFile(path.join(root, key));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
 export class EmoteUnavailable extends Error {
   constructor(readonly status: number) {
     super('Emote unavailable');
@@ -73,6 +82,7 @@ export async function fetchProviderBytes(url: URL, limit: number): Promise<Buffe
 }
 
 export function imageType(bytes: Buffer) {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
   if (bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return 'image/png';
   if (/^GIF8[79]a$/.test(bytes.toString('ascii', 0, 6))) return 'image/gif';
   if (bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
