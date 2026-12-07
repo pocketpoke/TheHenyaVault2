@@ -95,14 +95,13 @@ def release_source(github, release, directory):
             if (parts[0] != prefix or any(part in {"..", "."} for part in parts)
                     or not (member.isfile() or member.isdir())):
                 raise ValueError("Invalid path or file type in release archive.")
-        # The service keeps its state private, but extracted directories must
-        # be traversable by the unprivileged user in the built image.
-        previous_umask = os.umask(0o022)
-        try:
-            bundle.extractall(directory, members=members, filter="data")
-        finally:
-            os.umask(previous_umask)
+        bundle.extractall(directory, members=members, filter="data")
     release_path = directory / prefix
+    # tarfile creates explicit directory entries with restrictive modes when
+    # using the data filter. The surrounding staging directory remains private.
+    for child in (release_path, *release_path.rglob("*")):
+        if child.is_dir():
+            child.chmod(0o755)
     if package_tag(release_path) != tag or not (release_path / "compose.production.yml").is_file():
         raise ValueError("Release contents do not match the published version.")
     return release_path, expected[1]
