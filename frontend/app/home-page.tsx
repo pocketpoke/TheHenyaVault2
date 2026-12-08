@@ -91,7 +91,7 @@ function HomeQuickCards({ vods, models, songs }: { vods: number; models: number;
   </div>;
 }
 
-export function LatestVod({ stream }: { stream: Stream }) {
+export function LatestVod({ stream }: { stream: Pick<Stream, 'number' | 'title' | 'thumbnail' | 'date'> }) {
   return <section className="hero" aria-label="Latest VOD">
     <img className="hero-art" src={stream.thumbnail ?? asset('branding', 'vods-hero-dark.png')} alt="" />
     <div className="hero-content">
@@ -134,8 +134,9 @@ function ExploreCard({ item, interval }: { item: ExploreSection; interval: numbe
   </Link>;
 }
 
-export function VaultHome({ streams, models, songs, releases, picturePreviews = [], progress = [] }: {
+export function VaultHome({ streams, models, songs, releases, streamCount = streams.length, picturePreviews = [], progress = [] }: {
   streams: Stream[]; models: Model[]; songs: Song[]; releases: MusicRelease[]; picturePreviews?: string[];
+  streamCount?: number;
   progress?: AccountOverviewData['progress'];
 }) {
   const resumable = progress.flatMap(entry => {
@@ -165,7 +166,7 @@ export function VaultHome({ streams, models, songs, releases, picturePreviews = 
         <p>Everything Henya, all of the time, forever dayo.</p>
       </div>
     </section>
-    <HomeQuickCards vods={streams.length} models={models.length} songs={songs.length + releases.length} />
+    <HomeQuickCards vods={streamCount} models={models.length} songs={songs.length + releases.length} />
     {resumable.length > 0 && <section className="catalog-section" aria-labelledby="home-continue-title">
       <div className="catalog-section-heading">
         <h2 id="home-continue-title">Continue watching</h2>

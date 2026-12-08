@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import type { Stream } from './catalog';
 import { date } from './stream-card';
-import { getStreamFeatures, streamFeatureLabels } from './stream-filters';
+import { getStreamFeatures, streamFeatureLabels } from './stream-summary';
 
 const number = new Intl.NumberFormat('en-US');
 const month = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });

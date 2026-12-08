@@ -44,6 +44,7 @@ MAX_RECOVERY_SECONDS = 900
 DOWNLOAD_START_GRACE_SECONDS = 30
 DOWNLOAD_STALL_SECONDS = 120
 DOWNLOAD_CHECK_INTERVAL_SECONDS = 5
+RECOVERY_CONFIRM_SECONDS = 15
 TOKEN_REFRESH_MARGIN_SECONDS = 300
 shutdown = threading.Event()
 chat_wake = threading.Event()
@@ -311,14 +312,14 @@ def close_stream_category(meta: dict, ended_at: str | None = None) -> None:
         categories[-1]["ended_at"] = ended_at or now_iso()
 
 
-def format_stream_offset(meta: dict) -> str:
+def format_stream_offset(meta: dict, at: float | None = None) -> str:
     started_at_str = meta.get("started_at")
     if not started_at_str:
         return ""
     dt = parse_iso_datetime(started_at_str)
     if not dt:
         return ""
-    offset_seconds = int(time.time() - dt.timestamp())
+    offset_seconds = int((time.time() if at is None else at) - dt.timestamp())
     if offset_seconds < 0:
         offset_seconds = 0
     hours = offset_seconds // 3600
@@ -329,8 +330,8 @@ def format_stream_offset(meta: dict) -> str:
     return f"{minutes}m{seconds:02d}s"
 
 
-def update_flag(meta: dict, flag: str) -> None:
-    offset = format_stream_offset(meta)
+def update_flag(meta: dict, flag: str, at: float | None = None) -> None:
+    offset = format_stream_offset(meta, at)
     flag_val = f"{flag} @ {offset}" if offset else flag
 
     if flag_val not in meta["integrity_flags"]:
@@ -559,6 +560,16 @@ def process_pending_events(meta: dict | None) -> str | None:
     return next_action
 
 
+def recording_stream_is_live(settings: dict[str, str], meta: dict) -> bool:
+    try:
+        stream = fetch_stream(settings)
+    except (OSError, ValueError, RuntimeError) as error:
+        log_event(log, 30, "live_recorder.stream_check_failed", "Failed to refresh live status while recording",
+                  exc_info=True, error=summarize_exception(error))
+        return False
+    return bool(stream and str(stream.get("id")) == str(meta.get("stream_id")))
+
+
 def run_recording_session(
     settings: dict[str, str], stream: dict, detection_source: str, broadcaster_id: str
 ) -> None:
@@ -575,6 +586,7 @@ def run_recording_session(
         last_error=None,
     )
     outage_started_at = None
+    pending_stall_at = None
     last_category_check_at = 0.0
 
     while True:
@@ -589,6 +601,7 @@ def run_recording_session(
         download_started_at = time.time()
         last_progress_at = download_started_at
         last_size = get_active_download_size(ts_path)
+        resumed_at = None
         if not meta.get("recording_started_at"):
             meta["recording_started_at"] = now_iso()
             meta["twitch_chat_offset_seconds"] = calculate_chat_offset_seconds(meta)
@@ -599,9 +612,16 @@ def run_recording_session(
                 stop_download_process(proc)
                 update_flag(meta, "recorder_stopped")
                 break
+            event_signal = process_pending_events(meta)
+            if event_signal == "offline":
+                offline_event_received = True
+                if proc.process.poll() is None:
+                    stop_download_process(proc)
+                break
             if proc.process.poll() is not None:
                 break
             now = time.time()
+            previous_size = last_size
             last_size, last_progress_at, stalled = monitor_download_progress(
                 ts_path,
                 last_size,
@@ -609,29 +629,27 @@ def run_recording_session(
                 download_started_at,
                 now,
             )
+            if outage_started_at is not None and last_size is not None and last_size > (previous_size or 0):
+                if resumed_at is None:
+                    resumed_at = now
+                elif now - resumed_at >= RECOVERY_CONFIRM_SECONDS and recording_stream_is_live(settings, meta):
+                    if pending_stall_at is not None:
+                        update_flag(meta, "download_stalled", pending_stall_at)
+                    update_flag(meta, "disconnect_recovered", resumed_at)
+                    save_state(status="recording", message=f"Recording {meta['title']}", last_error=None)
+                    outage_started_at = pending_stall_at = None
             if stalled:
-                update_flag(meta, "download_stalled")
-                save_recording_meta(recording_dir, meta)
-                save_state(
-                    status="recovering",
-                    message="Recording stalled; restarting capture",
-                    current_recording_id=recording_id,
-                    last_error="download_stalled",
-                )
+                if pending_stall_at is None:
+                    pending_stall_at = now
                 log_event(
                     log,
                     30,
                     "live_recorder.download_stalled",
-                    "Live recording output stopped growing; restarting capture",
+                    "Live recording output stopped growing; checking whether the stream ended",
                     recording_id=recording_id,
                     media_path=ts_path,
                     media_size=last_size or 0,
                 )
-                stop_download_process(proc)
-                break
-            event_signal = process_pending_events(meta)
-            if event_signal == "offline":
-                offline_event_received = True
                 stop_download_process(proc)
                 break
             if now - last_category_check_at >= POLL_INTERVAL_SECONDS:
@@ -675,26 +693,13 @@ def run_recording_session(
             update_flag(meta, "missing_segments_detected")
         if shutdown.is_set():
             break
-        stream_now = None
-        if not offline_event_received:
-            try:
-                stream_now = fetch_stream(settings)
-            except Exception as exc:
-                log_event(
-                    log,
-                    30,
-                    "live_recorder.stream_check_failed",
-                    "Failed to refresh live status while recording",
-                    exc_info=True,
-                    error=summarize_exception(exc),
-                )
-        if stream_now:
-            update_flag(meta, "disconnect_recovered")
-        if not stream_now:
+        if offline_event_received or process_pending_events(meta) == "offline" or not recording_stream_is_live(settings, meta):
             break
         if outage_started_at is None:
             outage_started_at = time.time()
         if time.time() - outage_started_at > MAX_RECOVERY_SECONDS:
+            if pending_stall_at is not None:
+                update_flag(meta, "download_stalled", pending_stall_at)
             update_flag(meta, "stitched_from_parts")
             break
         save_state(
@@ -702,7 +707,11 @@ def run_recording_session(
             message="Attempting to resume stream capture",
             current_recording_id=recording_id,
         )
-        shutdown.wait(10)
+        if shutdown.wait(10):
+            update_flag(meta, "recorder_stopped")
+            break
+        if process_pending_events(meta) == "offline" or not recording_stream_is_live(settings, meta):
+            break
 
     remuxed = remux_to_mp4(recording_dir)
     if not remuxed:

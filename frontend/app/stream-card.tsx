@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useId } from 'react';
 import type { Recording, Stream } from './catalog';
 import type { AccountOverviewData } from './accounts';
-import { getStreamFeatures, streamFeatureLabels } from './stream-filters';
+import { getStreamFeatures, streamFeatureLabels, type StreamSummary } from './stream-summary';
 import { QueueToggle } from './vod-queue';
 
 export function date(value: string) {
@@ -38,7 +38,7 @@ export function WatchProgressCard({ stream, entry }: { stream: Stream; entry: Ac
 }
 
 export function StreamCard({ stream, recording, href, meta, progress }: {
-  stream: Stream; recording?: Recording; href?: string; meta?: string;
+  stream: Stream | StreamSummary; recording?: Recording; href?: string; meta?: string;
   progress?: { seconds: number; duration: number };
 }) {
   const available = getStreamFeatures(stream);

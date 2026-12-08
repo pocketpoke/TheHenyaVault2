@@ -1,9 +1,10 @@
 import path from 'node:path';
 import sharp from 'sharp';
 import { resolveDiscordEmojiIds } from './discord-emojis';
-import { readFile, readdir, realpath, stat } from 'node:fs/promises';
+import { lstat, readFile, readdir, realpath, stat } from 'node:fs/promises';
 
 import { dataPaths } from './data-config';
+import { asset } from './asset-url';
 import { loadKaraokeEntries, loadReleases } from './music-editor-store';
 import type { VodFields } from './vod-edit-types';
 
@@ -42,12 +43,19 @@ export type Model = {
 export type Song = { folder: string; title: string; artist: string; image: string | null; video: string | null; audio: string | null };
 export type Picture = { filename: string; url: string; width: number; height: number };
 
-export function asset(kind: string, file: string) {
-  if (kind === 'pictures') return '/picture-image?' + new URLSearchParams({ path: file });
-  return '/assets?' + new URLSearchParams({ kind, path: file });
-}
+export { asset } from './asset-url';
 
 const pictureExtension = /\.(?:avif|gif|jpe?g|png|webp)$/i;
+
+type CatalogSnapshot<T> = { revision: string; expires: number; data: Promise<T> };
+const streamSnapshots = new Map<boolean, CatalogSnapshot<Stream[]>>();
+let pictureSnapshot: CatalogSnapshot<Picture[]> | undefined;
+const snapshotLifetime = 30_000;
+
+async function directoryRevision(root: string) {
+  const info = await stat(root).catch(missingCatalog(() => null));
+  return info ? `${info.ino}:${info.mtimeMs}:${info.ctimeMs}` : '';
+}
 
 export async function loadPicturePreviews(limit = 24) {
   const files = await readdir(pictureRoot, { withFileTypes: true }).catch(error => {
@@ -62,18 +70,31 @@ export async function loadPicturePreviews(limit = 24) {
 }
 
 export async function loadPictures(filenames?: string[]) {
-  if (filenames?.length === 0) return [];
-  const selected = filenames ? new Set(filenames) : null;
-  const files = await readdir(pictureRoot, { withFileTypes: true }).catch(error => {
-    if (error.code === 'ENOENT') return [];
-    throw error;
-  });
-  const images = files.filter(file => file.isFile() && (!selected || selected.has(file.name)) && pictureExtension.test(file.name))
-    .map(file => file.name).sort();
+  if (filenames) {
+    const requested = [...new Set(filenames)].filter(name => pictureExtension.test(name) && !/[/\\:\x00]/.test(name)).sort();
+    return readPictures(requested, true);
+  }
+  const revision = await directoryRevision(pictureRoot);
+  if (!pictureSnapshot || pictureSnapshot.revision !== revision || pictureSnapshot.expires <= Date.now()) {
+    const data = directoriesWithFiles(pictureRoot).then(files => readPictures(files.filter(name => pictureExtension.test(name)).sort()));
+    pictureSnapshot = { revision, expires: Date.now() + 300_000, data };
+    data.catch(() => { if (pictureSnapshot?.data === data) pictureSnapshot = undefined; });
+  }
+  return pictureSnapshot.data;
+}
+
+async function directoriesWithFiles(root: string) {
+  const entries = await readdir(root, { withFileTypes: true }).catch(missingCatalog(() => []));
+  return entries.filter(item => item.isFile()).map(item => item.name);
+}
+
+async function readPictures(images: string[], verifyFile = false) {
   const pictures: Picture[] = [];
   for (let index = 0; index < images.length; index += 32) {
     const batch = await Promise.all(images.slice(index, index + 32).map(async file => {
-      const metadata = await sharp(path.join(pictureRoot, file)).metadata().catch(() => null);
+      const target = path.join(pictureRoot, file);
+      if (verifyFile && !(await lstat(target).catch(() => null))?.isFile()) return null;
+      const metadata = await sharp(target).metadata().catch(() => null);
       const { width, height } = metadata?.autoOrient ?? {};
       return width && height ? { filename: file, url: asset('pictures', file), width, height } : null;
     }));
@@ -159,7 +180,31 @@ export type ModelCatalog = {
   model_history: (Model['history'][number] & { model_slug: string })[];
 };
 
-export async function loadStreams(tags?: IndexedTag[], includePrivate = false) {
+const streamRoot = path.join(archive, 'Streams');
+
+async function streamRevision() {
+  const [directory, marker] = await Promise.all([
+    directoryRevision(streamRoot),
+    readFile(path.join(streamRoot, '.vod-catalog-revision'), 'utf8').catch(missingCatalog(() => '')),
+  ]);
+  return `${directory}:${marker}`;
+}
+
+export async function loadStreams(tags?: IndexedTag[], includePrivate = false): Promise<Stream[]> {
+  if (tags) return scanStreams(includePrivate, tags);
+  const revision = await streamRevision();
+  let snapshot = streamSnapshots.get(includePrivate);
+  if (!snapshot || snapshot.revision !== revision || snapshot.expires <= Date.now()) {
+    const data = scanStreams(includePrivate);
+    snapshot = { revision, expires: Date.now() + snapshotLifetime, data };
+    streamSnapshots.set(includePrivate, snapshot);
+    data.catch(() => { if (streamSnapshots.get(includePrivate)?.data === data) streamSnapshots.delete(includePrivate); });
+  }
+  const streams = await snapshot.data;
+  return revision === await streamRevision() ? streams : loadStreams(undefined, includePrivate);
+}
+
+async function scanStreams(includePrivate: boolean, tags?: IndexedTag[]) {
   const days = (await directories(path.join(archive, 'Streams')).catch(missingCatalog(() => [])))
     .filter(day => /^\d+ - \d{2,4}-\d{2}-\d{2}$/.test(day));
   const streams: Stream[] = [];
@@ -171,12 +216,12 @@ export async function loadStreams(tags?: IndexedTag[], includePrivate = false) {
   return streams;
 }
 
-export async function loadCatalog(tags?: IndexedTag[], includePrivate = false) {
-  const streams = await loadStreams(tags, includePrivate);
+export async function loadModels(showcase?: string, allShowcases = false): Promise<Model[]> {
   const catalog = await json<ModelCatalog>(path.join(snapshots, 'model-catalog.json')).catch(missingCatalog<ModelCatalog>(() => ({
     models: [], model_credits: [], model_toggles: [], model_updates: [], model_history: [],
   })));
-  const models = await Promise.all(catalog.models.filter(item => !item.hidden).map(async item => {
+  return Promise.all(catalog.models.filter(item => !item.hidden).map(async item => {
+    if (!allShowcases && item.slug !== showcase) return { ...item, credits: [], toggles: [], updates: [], history: [] };
     const dir = path.join(dataPaths.modelsDir, item.dir_name);
     const files = await readdir(dir, { recursive: true, withFileTypes: true }).catch(missingCatalog(() => []));
     const images = files.filter(file => file.isFile());
@@ -196,6 +241,9 @@ export async function loadCatalog(tags?: IndexedTag[], includePrivate = false) {
       history: catalog.model_history.filter(row => row.model_slug === item.slug),
     };
   }));
+}
+
+export async function loadMusic() {
   const [karaokeEntries, releases] = await Promise.all([loadKaraokeEntries(), loadReleases()]);
   const songs = await Promise.all(karaokeEntries.filter(entry => !entry.hidden)
     .sort((a, b) => a.folder.localeCompare(b.folder)).map(async entry => {
@@ -208,7 +256,12 @@ export async function loadCatalog(tags?: IndexedTag[], includePrivate = false) {
       const [image, video, audio] = await Promise.all([media(entry.thumbnail === undefined ? 'thumbnail.jpg' : entry.thumbnail), media(entry.video), media(entry.audio)]);
       return { folder: entry.folder, title: entry.song || entry.folder, artist: entry.artist, image, video, audio };
     }));
-  return { streams, models, songs, releases };
+  return { songs, releases };
+}
+
+export async function loadCatalog(tags?: IndexedTag[], includePrivate = false) {
+  const [streams, models, music] = await Promise.all([loadStreams(tags, includePrivate), loadModels(undefined, true), loadMusic()]);
+  return { streams, models, ...music };
 }
 
 function sourceYoutubeIndex(platform: string, source: Source, index: number) {

@@ -1,0 +1,19 @@
+.playback-inline:empty { min-height: clamp(180px, 48vw, 520px); background: var(--surface); border-radius: 13px; }
+.playback-mini { position: fixed; z-index: 15; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); width: min(350px, calc(100vw - 40px)); padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); color: var(--ink); box-shadow: 0 10px 32px #10091a65; }
+.playback-mini[hidden] { display: none; }
+.playback-mini-controls { display: flex; align-items: center; gap: 3px; padding: 3px 6px; }
+.playback-mini-controls button, .playback-mini-action { display: grid; place-items: center; flex: 0 0 42px; min-height: 42px; padding: 0; background: none; color: inherit; border: 0; border-radius: 8px; cursor: pointer; }
+.playback-mini-controls button:hover, .playback-mini-action:hover { background: var(--line); }
+.playback-mini-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 650; font-size: .875rem; color: inherit; }
+.playback-mini-media :is(.watch-page, .live-page) > :not(.watch, .vault-player) { display: none; }
+.playback-mini-media .watch { display: block; }
+.playback-mini-media :is(.watch-aside, .watch-metadata, .vault-player-overlay, .vault-chapter-layer, .karaoke-audio > .vault-player) { display: none; }
+.playback-mini-media :is(.watch-theater, .vault-player-full-window) { position: static; inset: auto; height: auto; padding: 0; overflow: visible; }
+.playback-mini-media .vault-player, .playback-mini-media .karaoke-audio { border-radius: 0; }
+.playback-mini-media .vault-player video { aspect-ratio: 16 / 9; height: auto; }
+.playback-mini-media .karaoke-audio .cover { max-height: 125px; }
+body:has(.playback-mini:not([hidden])):not(:has(.playback-inline .watch-theater, .playback-inline .vault-player-full-window)) { overflow: revert; }
+body:has(.picture-random) .playback-mini { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 54px); }
+@media (max-width: 680px) {
+  .playback-mini { width: min(295px, calc(100vw - 24px)); right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); }
+}

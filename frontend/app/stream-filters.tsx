@@ -4,26 +4,18 @@ import { Button, Checkbox, Modal, NumberInput, TextInput } from '@mantine/core';
 import { SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import type { Stream } from './catalog';
-
-export const streamFeatureLabels = {
-  twitchChat: 'Twitch chat',
-  tags: 'Community tags',
-  youtube: 'YouTube version',
-  youtubeChat: 'YouTube chat',
-} as const;
-
-type Feature = keyof typeof streamFeatureLabels;
+import { getStreamFeatures, streamFeatureLabels, type StreamFeature, type StreamSummary } from './stream-summary';
 export type Filters = {
   after: string;
   before: string;
   overMinutes: number | '';
   underMinutes: number | '';
-  features: Feature[];
+  features: StreamFeature[];
 };
 
 export const emptyFilters: Filters = { after: '', before: '', overMinutes: '', underMinutes: '', features: [] };
 
-export function matchesFilters(stream: Stream, filters: Filters) {
+export function matchesFilters(stream: Stream | StreamSummary, filters: Filters) {
   if (filters.after && stream.date <= filters.after) return false;
   if (filters.before && stream.date >= filters.before) return false;
   const length = stream.durationSeconds;
@@ -34,14 +26,6 @@ export function matchesFilters(stream: Stream, filters: Filters) {
   return filters.features.every(feature => included[feature]);
 }
 
-export function getStreamFeatures(stream: Stream): Record<Feature, boolean> {
-  return {
-    twitchChat: stream.recordings.some(item => item.platform === 'Twitch' && item.chat),
-    tags: stream.recordings.some(item => item.hasTags),
-    youtube: stream.recordings.some(item => item.platform === 'YouTube'),
-    youtubeChat: stream.recordings.some(item => item.platform === 'YouTube' && item.chat),
-  };
-}
 
 export default function StreamFilters({ value, onChange }: { value: Filters; onChange: (value: Filters) => void }) {
   const [opened, setOpened] = useState(false);
@@ -91,7 +75,7 @@ export default function StreamFilters({ value, onChange }: { value: Filters; onC
         <fieldset>
           <legend>Includes</legend>
           <div className="stream-filter-fields">
-            {(Object.keys(streamFeatureLabels) as Feature[]).map(feature => <Checkbox key={feature} label={streamFeatureLabels[feature]}
+            {(Object.keys(streamFeatureLabels) as StreamFeature[]).map(feature => <Checkbox key={feature} label={streamFeatureLabels[feature]}
               checked={draft.features.includes(feature)} onChange={event => {
                 change('features', event.currentTarget.checked
                   ? [...draft.features, feature]

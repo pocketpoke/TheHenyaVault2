@@ -1,23 +1,36 @@
-import { cookies } from 'next/headers';
 import { cache } from 'react';
 import { notFound, permanentRedirect, redirect } from 'next/navigation';
 import Vault from '../vault';
-import { loadCatalog, loadPicturePreviews, loadPictures, loadStreams } from '../catalog';
+import { loadModels, loadMusic, loadPicturePreviews, loadPictures, loadStreams, type Stream } from '../catalog';
 import { findSearchHits } from '../search-index';
 import { sampleMode } from '../sample-mode';
 import { linkPreview, type VaultQuery } from '../link-previews';
 import { loadReleases } from '../music-editor-store';
-import { accountCookie, accountPageSizes, currentAccount, isAdministrator, loadAccountOverview, loadContinueWatching, loadWatchProgress } from '../accounts';
+import { accountPageSizes, isAdministrator, loadAccountOverview, loadContinueWatching, loadWatchProgress } from '../accounts';
+import { vaultViewer } from '../vault-viewer';
+import { relatedStreams, summarizeStream } from '../stream-summary';
+import { vodIsPrivate } from '../vod-edits';
 
 export const dynamic = 'force-dynamic';
-const publicCatalog = cache(() => loadCatalog());
+const streamsForViewer = cache((includePrivate = false) => loadStreams(undefined, includePrivate));
+const modelsForPage = cache(loadModels);
+const musicForPage = cache(loadMusic);
+const emptyCatalog = { streams: [], models: [], songs: [], releases: [] };
+
+function findStream(streams: Stream[], detail: string) {
+  return streams.find(item => String(item.number) === detail || item.recordings.some(recording => recording.vodId === detail));
+}
 
 export async function generateMetadata({ params, searchParams }: {
   params: Promise<{ path?: string[] }>;
   searchParams: Promise<VaultQuery>;
 }) {
   const [{ path = [] }, query] = await Promise.all([params, searchParams]);
-  return linkPreview(path, query, publicCatalog);
+  return linkPreview(path, query, async () => {
+    if (path[0] === 'vods') return { ...emptyCatalog, streams: await streamsForViewer() };
+    if (path[0] === 'models') return { ...emptyCatalog, models: await modelsForPage() };
+    return { ...emptyCatalog, ...await musicForPage() };
+  });
 }
 
 function accountLimit(value: string | string[] | undefined, minimum: number) {
@@ -36,20 +49,27 @@ export default async function Home({ params, searchParams }: {
     if (detail === 'admin') permanentRedirect('/admin');
     if (detail === 'recorder') permanentRedirect('/admin/recorder');
   }
-  const viewer = currentAccount((await cookies()).get(accountCookie)?.value);
+  const viewer = await vaultViewer();
   const username = viewer?.username;
   const canManageAccounts = Boolean(viewer && isAdministrator(viewer.username));
   const viewerProps = { username, canManageAccounts };
   const preferredSource = viewer?.preferred_source === 'youtube' ? 'youtube' : 'twitch';
   if (section === 'stats') {
     if (detail) notFound();
-    return <Vault streams={await loadStreams()} models={[]} songs={[]} {...viewerProps} />;
+    return <Vault streams={await streamsForViewer()} models={[]} songs={[]} {...viewerProps} />;
   }
   if (!section) {
-    const [catalog, homePictures] = await Promise.all([publicCatalog(), loadPicturePreviews()]);
+    const [streams, models, music, homePictures] = await Promise.all([
+      streamsForViewer(), modelsForPage(), musicForPage(), loadPicturePreviews(),
+    ]);
     const homeProgress = viewer ? loadContinueWatching(viewer.id,
-      catalog.streams.flatMap(stream => stream.recordings.map(recording => recording.vodId)), 4) : undefined;
-    return <Vault {...catalog} {...viewerProps} homePictures={homePictures} homeProgress={homeProgress} />;
+      streams.flatMap(stream => stream.recordings.map(recording => recording.vodId)), 4) : undefined;
+    const recent = streams.slice(0, 4);
+    const recentNumbers = new Set(recent.map(stream => stream.number));
+    const resumeIds = new Set(homeProgress?.map(entry => entry.vod_id));
+    const resumable = streams.filter(stream => !recentNumbers.has(stream.number) && stream.recordings.some(record => resumeIds.has(record.vodId)));
+    return <Vault streams={[...recent, ...resumable]} models={models} {...music} {...viewerProps}
+      homeStreamCount={streams.length} homePictures={homePictures} homeProgress={homeProgress} />;
   }
   if (section === 'search') {
     if (detail) notFound();
@@ -77,17 +97,20 @@ export default async function Home({ params, searchParams }: {
     if (detail && viewer) redirect('/account');
     if (!detail && !viewer) redirect('/account/login');
     if (detail) return <Vault streams={[]} models={[]} songs={[]} />;
-    const catalog = await loadCatalog(undefined, canManageAccounts);
+    const [streams, models, music] = await Promise.all([streamsForViewer(canManageAccounts), modelsForPage(), musicForPage()]);
     const query = await searchParams;
     const activity = loadAccountOverview(viewer.id, {
       progress: accountLimit(query.progress, accountPageSizes.progress), history: accountLimit(query.history, accountPageSizes.history),
     });
-    return <Vault {...catalog} {...viewerProps} activity={activity}
+    const activeVods = new Set([...activity.progress, ...activity.history, ...activity.favoriteVods].map(row => row.vod_id));
+    return <Vault streams={streams.filter(stream => stream.recordings.some(record => activeVods.has(record.vodId)))}
+      models={models} {...music} {...viewerProps} activity={activity}
       pictures={await loadPictures(activity.favoritePictures.map(item => item.filename))} />;
   }
   if (section === 'pictures') {
     if (detail) notFound();
-    return <Vault streams={[]} models={[]} songs={[]} pictures={await loadPictures()} {...viewerProps} />;
+    const pictures = await loadPictures();
+    return <Vault streams={[]} models={[]} songs={[]} pictureIndex={pictures.map(({ filename, width, height }) => [filename, width, height])} {...viewerProps} />;
   }
   if (section === 'music' && detail === 'releases' && mode && path.length === 3) {
     const releases = await loadReleases();
@@ -96,17 +119,26 @@ export default async function Home({ params, searchParams }: {
   }
   if (path.length > 3 || (mode && (section !== 'music' || !['video', 'audio'].includes(mode)))) notFound();
 
-  const catalog = await (canManageAccounts ? loadCatalog(undefined, true) : publicCatalog());
-  if (detail) {
-    const exists = section === 'vods' ? catalog.streams.some(stream =>
-      String(stream.number) === detail || stream.recordings.some(recording => recording.vodId === detail))
-      : section === 'models' ? catalog.models.some(model => model.slug === detail)
-      : catalog.songs.some(song => song.folder === detail || encodeURIComponent(song.folder) === detail) ||
-        (/^\d+$/.test(detail) && Boolean(catalog.songs[Number(detail)]));
-    if (!exists) notFound();
+  if (section === 'vods') {
+    const streams = await streamsForViewer(canManageAccounts);
+    if (!detail) return <Vault streams={[]} streamListing={streams.map(summarizeStream)} models={[]} songs={[]} {...viewerProps} />;
+    const stream = findStream(streams, detail);
+    if (!stream || (!canManageAccounts && vodIsPrivate(stream.number))) notFound();
+    const savedProgress = viewer ? loadWatchProgress(viewer.id, [...new Set(stream.recordings.map(recording => recording.vodId))]) : undefined;
+    return <Vault streams={[stream, ...relatedStreams(streams, stream)]} models={[]} songs={[]} {...viewerProps}
+      savedProgress={savedProgress} preferredSource={preferredSource} useWatchSample={sampleMode} />;
   }
-  const stream = viewer && section === 'vods' && detail ? catalog.streams.find(item =>
-    String(item.number) === detail || item.recordings.some(recording => recording.vodId === detail)) : null;
-  const savedProgress = stream ? loadWatchProgress(viewer.id, [...new Set(stream.recordings.map(item => item.vodId))]) : undefined;
-  return <Vault {...catalog} {...viewerProps} savedProgress={savedProgress} preferredSource={preferredSource} useWatchSample={sampleMode} />;
+  if (section === 'models') {
+    const models = await modelsForPage(detail);
+    if (!detail) return <Vault streams={[]} models={models} songs={[]} {...viewerProps} />;
+    const model = models.find(item => item.slug === detail);
+    if (!model) notFound();
+    const debut = model.debut_vod?.split('-')[0];
+    const streams = debut ? (await streamsForViewer(canManageAccounts)).filter(item => String(item.number) === debut) : [];
+    return <Vault streams={streams} models={[model]} songs={[]} {...viewerProps} />;
+  }
+  const music = await musicForPage();
+  if (detail && !music.songs.some(song => song.folder === detail || encodeURIComponent(song.folder) === detail) &&
+    !(/^\d+$/.test(detail) && music.songs[Number(detail)])) notFound();
+  return <Vault streams={[]} models={[]} {...music} {...viewerProps} />;
 }

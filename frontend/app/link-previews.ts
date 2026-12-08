@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { asset, loadPictures, type loadCatalog } from './catalog';
 import { releaseHref, releaseThumbnail, songsAndCovers } from './music-releases';
 import { karaokePreviewHref, karaokePreviewSize, karaokeVideoEmbedsEnabled } from './karaoke-preview';
+import { vodIsPrivate } from './vod-edits';
 
 type Catalog = Awaited<ReturnType<typeof loadCatalog>>;
 export type VaultQuery = Record<string, string | string[] | undefined>;
@@ -51,7 +52,7 @@ export async function linkPreview(path: string[], query: VaultQuery, load: () =>
     const catalog = await load();
     if (section === 'vods' && !mode) {
       const stream = catalog.streams.find(item => String(item.number) === detail || item.recordings.some(record => record.vodId === detail));
-      if (stream && !stream.private) {
+      if (stream && !stream.private && !vodIsPrivate(stream.number)) {
         const recording = stream.recordings.find(item => item.id === query.recording)
           ?? stream.recordings.find(item => item.vodId === detail && item.platform.toLowerCase() === query.source)
           ?? stream.recordings.find(item => item.vodId === detail)

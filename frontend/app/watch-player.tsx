@@ -10,6 +10,7 @@ import {
   MediaTimeDisplay, MediaTimeRange, MediaVolumeRange,
 } from 'media-chrome/react';
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useMinimizedPlayback } from './playback-dock';
 
 export type PlayerChapter = { seconds: number; label: string; labels: string[]; timeLabel: string };
 
@@ -34,6 +35,7 @@ export default function WatchPlayer({
   const current = chapters.findLast(chapter => chapter.seconds <= currentTime);
   const [nativeFullscreen, setNativeFullscreen] = useState(false);
   const [fullWindow, setFullWindow] = useState(false);
+  const minimized = useMinimizedPlayback();
 
   useEffect(() => {
     const update = () => setNativeFullscreen(document.fullscreenElement === video.current?.closest('media-controller'));
@@ -54,6 +56,12 @@ export default function WatchPlayer({
   useEffect(() => {
     setChaptersOpen(false);
   }, [filename]);
+
+  useEffect(() => {
+    if (!minimized) return;
+    setChaptersOpen(false);
+    setFullWindow(false);
+  }, [minimized]);
 
   function closeChapters() {
     setChaptersOpen(false);
@@ -167,7 +175,7 @@ export default function WatchPlayer({
           </div>
         </MediaControlBar>
       </div>
-      {chaptersOpen && chapters.length > 0 && <div slot="dialog" className="vault-chapter-layer"
+      {!minimized && chaptersOpen && chapters.length > 0 && <div slot="dialog" className="vault-chapter-layer"
         onClick={event => { if (event.target === event.currentTarget) closeChapters(); }}>
         <FocusTrap>
           <section id={chapterDialogId} className="vault-chapter-menu" role="dialog" aria-modal="true"

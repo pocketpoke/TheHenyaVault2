@@ -5,6 +5,10 @@ import { ColorSchemeScript, MantineProvider, createTheme, mantineHtmlProps } fro
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { VodQueueProvider } from './vod-queue';
+import VaultShell from './vault-shell';
+import { isAdministrator } from './accounts';
+import { vaultViewer } from './vault-viewer';
+import { PlaybackDockProvider } from './playback-dock';
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.VAULT_ORIGIN || 'http://127.0.0.1:3048'),
@@ -22,11 +26,16 @@ const theme = createTheme({
   defaultRadius: 'md',
 });
 
-export default function Layout({ children }: { children: ReactNode }) {
+export default async function Layout({ children }: { children: ReactNode }) {
+  const viewer = await vaultViewer();
   return (
     <html lang="en" {...mantineHtmlProps}>
       <head><ColorSchemeScript defaultColorScheme="dark" /></head>
-      <body><MantineProvider theme={theme} defaultColorScheme="dark"><VodQueueProvider>{children}</VodQueueProvider></MantineProvider></body>
+      <body><MantineProvider theme={theme} defaultColorScheme="dark"><VodQueueProvider>
+        <PlaybackDockProvider><VaultShell username={viewer?.username} canManageAccounts={Boolean(viewer && isAdministrator(viewer.username))}>
+          {children}
+        </VaultShell></PlaybackDockProvider>
+      </VodQueueProvider></MantineProvider></body>
     </html>
   );
 }
