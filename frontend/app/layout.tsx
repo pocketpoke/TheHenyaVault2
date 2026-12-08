@@ -1,6 +1,7 @@
 import '@mantine/core/styles.css';
 import './vault.css';
 import './models.css';
+import './christmas.css';
 import { ColorSchemeScript, MantineProvider, createTheme, mantineHtmlProps } from '@mantine/core';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';

@@ -1,5 +1,7 @@
 'use client';
 
+import { ChristmasLights } from './christmas-lights';
+
 import { Button } from '@mantine/core';
 import { ArrowRight, ExternalLink, Grid2X2, Heart, Image as ImageIcon, Music2, Play, Repeat, Twitter, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
@@ -161,7 +163,10 @@ export function VaultHome({ streams, models, songs, releases, streamCount = stre
   return <div className="home-page">
     <section className="hero home-hero" aria-labelledby="home-title">
       <img className="hero-art" src={asset('branding', 'home-hero.png')} alt="" />
+      <ChristmasLights count={18} />
+      <div className="christmas-snowdrifts" aria-hidden="true" />
       <div className="hero-content">
+        <span className="christmas-greeting">Merry Christmas, dayo!</span>
         <h1 id="home-title">The Henya Vault</h1>
         <p>Everything Henya, all of the time, forever dayo.</p>
       </div>

@@ -22,7 +22,9 @@ Install [TwitchDownloaderCLI](https://github.com/lay295/TwitchDownloader/release
 
 Use semantic versioning in `frontend/package.json`. The sidebar displays that version. Use a patch for fixes, a minor release for compatible additions, and a major release for breaking changes once the project reaches 1.0. The starting version is `0.1.0`.
 
-GitHub Actions builds and smoke-tests `main`, then publishes a release for the package version if that release does not already exist. Version tags can also trigger publication and must match the package version. Releases contain the source bundle, its SHA-256 checksum, and generated release notes. Bump the package version for each new release.
+GitHub Actions builds and smoke-tests `main`, then publishes a release for the package version if that release does not already exist. Version tags can also trigger publication and must match the package version. Releases include the source bundle, its SHA-256 checksum, and release notes.
+
+Bump the package version and commit `releases/vX.Y.Z.md` with the changes since the previous published version. Start with `## What's new` and briefly describe what visitors can do or see, in plain language. Omit that section for releases without user-facing features. Finish with `## Technical changes and fixes` and briefly list the fixes, performance work, or deployment changes. The workflow requires this section and uses the Markdown file as the GitHub release description.
 
 ## Deploy or update
 

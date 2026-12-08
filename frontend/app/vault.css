@@ -50,6 +50,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .sidebar-nav-divider { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 .sidebar-foot { border-top: 1px solid var(--line); padding: 14px 3px 0; color: var(--muted); font-size: 13px; display: grid; gap: 3px; }
 .sidebar-foot strong { color: var(--ink); }
+.sidebar-version { justify-self: start; }
+.sidebar-version:hover, .sidebar-version:focus-visible { color: var(--accent); text-decoration: underline; }
 .sidebar-bottom { display: grid; gap: 12px; }
 .sidebar-theme .mantine-Button-label { gap: 8px; }
 .sidebar-theme .theme-sun, :root[data-mantine-color-scheme="dark"] .sidebar-theme .theme-moon { display: none; }

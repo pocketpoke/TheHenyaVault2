@@ -91,10 +91,35 @@ jobs:
             echo "Release $TAG already exists."
             exit 0
           fi
+          notes="releases/$TAG.md"
+          if [[ ! -f "$notes" ]] || ! awk '
+            { sub(/\r$/, "") }
+            /^## What\x27s new[[:space:]]*$/ {
+              if (section || before_heading) invalid = 1
+              section = 1
+              has_features = 1
+              next
+            }
+            /^## Technical changes and fixes[[:space:]]*$/ {
+              if (section == 2 || before_heading) invalid = 1
+              section = 2
+              next
+            }
+            /^##[[:space:]]/ { invalid = 1; next }
+            /[^[:space:]]/ {
+              if (section == 1) features = 1
+              else if (section == 2) technical = 1
+              else before_heading = 1
+            }
+            END { exit (invalid || !technical || (has_features && !features)) }
+          ' "$notes"; then
+            echo "Add release notes in $notes. Use an optional nonempty '## What's new' section followed by a nonempty '## Technical changes and fixes' section." >&2
+            exit 1
+          fi
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            gh release create "$TAG" "$bundle" "$bundle.sha256" --verify-tag --generate-notes --title "$TAG"
+            gh release create "$TAG" "$bundle" "$bundle.sha256" --verify-tag --notes-file "$notes" --title "$TAG"
           else
-            gh release create "$TAG" "$bundle" "$bundle.sha256" --target "$GITHUB_SHA" --generate-notes --title "$TAG"
+            gh release create "$TAG" "$bundle" "$bundle.sha256" --target "$GITHUB_SHA" --notes-file "$notes" --title "$TAG"
           fi
 
   container:

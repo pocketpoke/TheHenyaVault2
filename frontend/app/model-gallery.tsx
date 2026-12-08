@@ -1,5 +1,7 @@
 'use client';
 
+import { ChristmasLights } from './christmas-lights';
+
 import { Badge, Button, Group, SegmentedControl, Select, Tabs } from '@mantine/core';
 import { FavoriteButton } from './account-controls';
 import { ModelEditorButton } from './model-editor';
@@ -77,6 +79,7 @@ export function ModelGallery({ models, search, canEdit }: { models: Model[]; sea
   return <div className="models-page">
     <div className="catalog-page-heading"><h1>Models</h1>{canEdit && <ModelEditorButton />}</div>
     {featured && !search && <section className="models-feature" aria-label="Latest model">
+      <ChristmasLights count={20} />
       <div className="models-feature-copy">
         <p className="models-feature-kicker">Latest model</p>
         <h2>{modelName(featured)}</h2>
@@ -137,6 +140,7 @@ export function ModelDetail({ model, streams, signedIn, canEdit }: { model: Mode
     <Link href="/models" className="back" prefetch={false}><ChevronLeft size={17} /> All models</Link>
     <div className="model-showcase">
       <figure className="model-showcase-stage">
+        <ChristmasLights count={12} />
         {image && <img src={modelAsset(image)} alt={name + (selectedToggle ? ' · ' + toggleName(selectedToggle) : '')} />}
         <figcaption>{selectedToggle ? toggleName(selectedToggle) : 'Default model'}</figcaption>
       </figure>

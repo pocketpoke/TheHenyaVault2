@@ -1,5 +1,7 @@
 'use client';
 
+import { ChristmasLights } from './christmas-lights';
+
 import { Alert, Badge, Button, Group, Loader, SegmentedControl, TextInput } from '@mantine/core';
 import { Check, Heart, KeyRound, LockKeyhole, ShoppingCart } from 'lucide-react';
 import Link from 'next/link';
@@ -180,6 +182,7 @@ export function Headpat() {
             <Badge variant="light">{format(state.manual_clicks + pendingPowers.length)} lifetime clicks</Badge>
           </Group>
           <button className="headpat-target" type="button" aria-label="Give Henya a headpat" onClick={givePat}>
+            <ChristmasLights count={12} />
             <img src={artwork + 'henya-pet-default.png'} alt="" draggable="false" />
             {pats && <img src={artwork + 'henya-petpet.gif'} alt="" draggable="false" className="headpat-animated" />}
           </button>

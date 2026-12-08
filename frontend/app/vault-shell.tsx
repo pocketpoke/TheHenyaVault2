@@ -2,13 +2,14 @@
 
 import { ActionIcon, Button, Drawer, useMantineColorScheme } from '@mantine/core';
 import { useLocalStorage, useMediaQuery } from '@mantine/hooks';
-import { BarChart3, ChevronLeft, ChevronRight, Clapperboard, Hand, House, Image as ImageIcon, Menu, MessageSquare, Moon, Music2, Radio, Repeat, Shirt, Sun, UserRound } from 'lucide-react';
+import { BarChart3, ChevronLeft, ChevronRight, Clapperboard, Hand, House, Image as ImageIcon, Menu, MessageSquare, Moon, Music2, Pause, Play, Radio, Repeat, Shirt, Snowflake, Sun, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { version } from '../package.json';
 import { GlobalSearch } from './global-search';
 import { OpenVodQueue } from './vod-queue';
+import { ChristmasLights } from './christmas-lights';
 
 type Section = keyof typeof sectionPaths;
 export const sections = [{ id: 'home', label: 'Home', icon: House }, { id: 'streams', label: 'Streams', icon: Clapperboard },
@@ -17,8 +18,10 @@ export const sections = [{ id: 'home', label: 'Home', icon: House }, { id: 'stre
   { id: 'live', label: '24/7 Replay', icon: Repeat }, { id: 'stats', label: 'Statistics', icon: BarChart3 }] as const;
 export const sectionPaths = { home: '/', streams: '/vods', live: '/live', models: '/models', music: '/music', pictures: '/pictures', headpat: '/headpat', stats: '/stats' };
 
-function SidebarContents({ section, onNavigate, onThemeToggle, collapsed = false, canManageAccounts, onRecorder }: {
+function SidebarContents({ section, onNavigate, onThemeToggle, december, christmas, onChristmasToggle, staticSnow, onSnowToggle, collapsed = false, canManageAccounts, onRecorder }: {
   section?: Section; onNavigate: () => void; onThemeToggle: () => void; collapsed?: boolean;
+  december: boolean; christmas: boolean; onChristmasToggle: () => void;
+  staticSnow: boolean; onSnowToggle: () => void;
   canManageAccounts?: boolean; onRecorder: boolean;
 }) {
   return <>
@@ -46,6 +49,18 @@ function SidebarContents({ section, onNavigate, onThemeToggle, collapsed = false
       </>}
     </nav>
     <div className="sidebar-bottom">
+      {december && <div className="christmas-controls">
+        <div className="christmas-toggle-wrap"><Button className="sidebar-theme sidebar-christmas" variant={christmas ? 'light' : 'default'} fullWidth
+          aria-label="Christmas theme" aria-pressed={christmas} title={collapsed ? 'Christmas theme' : undefined}
+          onClick={onChristmasToggle}>
+          <Snowflake size={17} aria-hidden="true" /><span>Christmas theme</span>
+        </Button></div>
+        {christmas && <ActionIcon className="christmas-motion" variant="default"
+          aria-label={staticSnow ? 'Play Christmas animations' : 'Pause Christmas animations'}
+          title={staticSnow ? 'Play Christmas animations' : 'Pause Christmas animations'} onClick={onSnowToggle}>
+          {staticSnow ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+        </ActionIcon>}
+      </div>}
       <Button className="sidebar-theme" variant="default" fullWidth aria-label="Toggle light and dark mode"
         title={collapsed ? 'Toggle light and dark mode' : undefined} onClick={onThemeToggle}>
         <Moon className="theme-moon" size={17} aria-hidden="true" /><span className="theme-moon">Dark mode</span>
@@ -53,7 +68,8 @@ function SidebarContents({ section, onNavigate, onThemeToggle, collapsed = false
       </Button>
       <div className="sidebar-foot">
         <strong>The Henya Vault<sup className="brand-exponent">2</sup></strong>
-        <span>Version: {version}</span>
+        <a className="sidebar-version" href={`https://github.com/pocketpoke/TheHenyaVault2/releases/tag/v${version}`}
+          target="_blank" rel="noopener noreferrer">Version: {version}</a>
       </div>
     </div>
   </>;
@@ -72,10 +88,31 @@ export default function VaultShell({ children, username, canManageAccounts }: {
   const [mobile, setMobile] = useState(false);
   const smallScreen = useMediaQuery('(max-width: 680px)');
   const [collapsed, setCollapsed] = useLocalStorage({ key: 'vault-sidebar-collapsed', defaultValue: false });
+  const [season, setSeason] = useLocalStorage<'auto' | 'on' | 'off'>({ key: 'vault-christmas-theme', defaultValue: 'auto' });
+  const [snowMotion, setSnowMotion] = useLocalStorage<'auto' | 'motion' | 'static'>({ key: 'vault-christmas-motion', defaultValue: 'auto' });
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const staticSnow = snowMotion === 'static' || (snowMotion === 'auto' && reduceMotion);
+  const toggleSnow = () => setSnowMotion(staticSnow ? 'motion' : 'static');
+  const [december, setDecember] = useState(false);
+  const christmas = december && season !== 'off';
+  const toggleChristmas = () => setSeason(christmas ? 'off' : 'on');
   const { toggleColorScheme } = useMantineColorScheme({ keepTransitions: true });
   const chooseSection = () => setMobile(false);
   useEffect(() => setMobile(false), [route]);
-  return <div className={collapsed ? 'shell sidebar-collapsed' : 'shell'}>
+  useEffect(() => setDecember(new Date().getMonth() === 11), []);
+  useEffect(() => {
+    if (christmas) document.documentElement.dataset.vaultSeason = 'christmas';
+    else delete document.documentElement.dataset.vaultSeason;
+    return () => { delete document.documentElement.dataset.vaultSeason; };
+  }, [christmas]);
+  return <div className={collapsed ? 'shell sidebar-collapsed' : 'shell'} data-christmas-motion={snowMotion}>
+    {christmas && <div className="christmas-snowfall" aria-hidden="true">
+      {Array.from({ length: 62 }, (_, index) => <i key={index} style={{
+        left: `${(index * 47 + 9) % 100}%`,
+        animationDelay: `-${(index * 17) % 29}s`,
+        animationDuration: `${17 + (index * 11) % 15}s`,
+      }} />)}
+    </div>}
     <header className="top">
       <div className="brand">
         <ActionIcon className="mobile-menu" variant="subtle" aria-label="Open navigation" aria-expanded={mobile && smallScreen}
@@ -93,11 +130,14 @@ export default function VaultShell({ children, username, canManageAccounts }: {
           <span className={username ? 'header-account-name' : 'header-sign-in-label'}>{username ?? 'Sign in'}</span>
         </Button>
       </div>
+      <ChristmasLights count={28} />
     </header>
     <aside className="sidebar">
       <div className="sidebar-scroll" id="vault-sidebar">
         <SidebarContents section={onSearch || onAdmin ? undefined : section} onNavigate={chooseSection}
-          onThemeToggle={() => toggleColorScheme()} collapsed={collapsed} canManageAccounts={canManageAccounts} onRecorder={onRecorder} />
+          onThemeToggle={() => toggleColorScheme()} december={december} christmas={christmas} onChristmasToggle={toggleChristmas}
+          staticSnow={staticSnow} onSnowToggle={toggleSnow}
+          collapsed={collapsed} canManageAccounts={canManageAccounts} onRecorder={onRecorder} />
       </div>
       <ActionIcon className="sidebar-toggle" variant="default" radius="xl" size={30}
         aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-controls="vault-sidebar" aria-expanded={!collapsed}
@@ -107,7 +147,9 @@ export default function VaultShell({ children, username, canManageAccounts }: {
     </aside>
     <Drawer opened={mobile && smallScreen} onClose={() => setMobile(false)} title="Navigation" size={264}>
       <div className="sidebar-drawer"><SidebarContents section={onSearch || onAdmin ? undefined : section}
-        onNavigate={chooseSection} onThemeToggle={() => toggleColorScheme()} canManageAccounts={canManageAccounts} onRecorder={onRecorder} /></div>
+        onNavigate={chooseSection} onThemeToggle={() => toggleColorScheme()} december={december} christmas={christmas} onChristmasToggle={toggleChristmas}
+        staticSnow={staticSnow} onSnowToggle={toggleSnow}
+        canManageAccounts={canManageAccounts} onRecorder={onRecorder} /></div>
     </Drawer>
     <main>{children}</main>
   </div>;
