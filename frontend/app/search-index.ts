@@ -19,6 +19,11 @@ async function buildIndex(includePrivate: boolean) {
   function add(hit: SearchHit, keywords = '') {
     entries.push({ hit, title: normalize(hit.title), text: normalize([hit.title, hit.detail, keywords].join(' ')) });
   }
+  const categories = new Set(streams.flatMap(stream => stream.categories));
+  for (const category of categories) {
+    if (category.trim()) add({ kind: 'Categories', title: category, detail: 'Browse streams',
+      href: '/vods?' + new URLSearchParams({ category }) });
+  }
   for (const stream of streams) {
     add({ kind: 'VODs', title: stream.title, detail: `Stream ${stream.number} · ${stream.date}`,
       href: '/vods/' + stream.number, image: stream.thumbnail, private: stream.private },

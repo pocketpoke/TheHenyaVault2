@@ -1,6 +1,7 @@
 'use client';
 
 import { Badge, Button, Group, SegmentedControl } from '@mantine/core';
+import { useLocalStorage } from '@mantine/hooks';
 import { CalendarDays, ChevronLeft, CirclePlay, ExternalLink, MessageSquare, Pencil, Play } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -327,12 +328,13 @@ export default function Vault({ streams, streamListing, models, songs, releases 
   const router = useRouter();
   const playbackHref = route + (query.size ? '?' + query.toString() : '');
   const searchQuery = query.get('q') ?? '';
-  const categories = [...new Set(query.getAll('category').filter(Boolean))];
-  const [filters, setFilters] = useState<Filters>(emptyFilters);
-  const [order, setOrder] = useState('Newest');
+  const [savedCategories, setSavedCategories] = useLocalStorage<string[]>({ key: 'vault-stream-categories', defaultValue: [] });
+  const categories = query.has('category') ? [...new Set(query.getAll('category').filter(Boolean))] : savedCategories;
+  const [filters, setFilters] = useLocalStorage<Filters>({ key: 'vault-stream-filters', defaultValue: emptyFilters });
+  const [order, setOrder] = useLocalStorage({ key: 'vault-stream-order', defaultValue: 'Newest' });
   const [limit, setLimit] = useState(16);
   const moreStreams = useRef<HTMLDivElement>(null);
-  const [musicFilter, setMusicFilter] = useState('All');
+  const [musicFilter, setMusicFilter] = useLocalStorage({ key: 'vault-music-filter', defaultValue: 'All' });
   useEffect(() => {
     if (route !== '/') return;
     function migrateHash() {
@@ -350,7 +352,7 @@ export default function Vault({ streams, streamListing, models, songs, releases 
     }
     migrateHash();
   }, [route, router]);
-  useEffect(() => { setLimit(16); setFilters(emptyFilters); }, [route]);
+  useEffect(() => { setLimit(16); }, [route]);
   const [, sectionName, encodedDetail, mode] = route.split('/');
   const onAccount = sectionName === 'account';
   const onAdmin = sectionName === 'admin';
@@ -437,6 +439,7 @@ export default function Vault({ streams, streamListing, models, songs, releases 
   const changeCategories = (next: string[]) => {
     setLimit(16);
     if (section === 'streams' && !detail) {
+      setSavedCategories(next);
       const url = new URL(streamsHref(next), window.location.origin);
       if (searchQuery) url.searchParams.set('q', searchQuery);
       window.history.replaceState(null, '', url.pathname + url.search);

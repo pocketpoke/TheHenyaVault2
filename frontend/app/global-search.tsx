@@ -1,14 +1,14 @@
 'use client';
 
 import { ActionIcon, Button, TextInput } from '@mantine/core';
-import { Clapperboard, ExternalLink, Grid2X2, MessageSquare, Music2, Search, X } from 'lucide-react';
+import { Clapperboard, ExternalLink, Grid2X2, MessageSquare, Music2, Search, Tag, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
 import CommunityTagText from './community-tag-text';
 import { searchHref, searchKinds, type SearchHit } from './search-types';
 
-const icons = { VODs: Clapperboard, Music: Music2, Models: Grid2X2, 'Community Tags': MessageSquare };
+const icons = { Categories: Tag, VODs: Clapperboard, Music: Music2, Models: Grid2X2, 'Community Tags': MessageSquare };
 
 function HitContent({ hit }: { hit: SearchHit }) {
   const Icon = icons[hit.kind];

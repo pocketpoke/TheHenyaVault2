@@ -9,6 +9,7 @@ import { ShareAction } from './watch-actions';
 import { ChevronLeft, ExternalLink, Play, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useLocalStorage } from '@mantine/hooks';
 import type { CSSProperties } from 'react';
 import type { Model, Stream } from './catalog';
 
@@ -57,11 +58,12 @@ function creditUrl(url: string | null) {
 }
 
 export function ModelGallery({ models, search, canEdit }: { models: Model[]; search: string; canEdit?: boolean }) {
-  const [format, setFormat] = useState('All');
-  const [sort, setSort] = useState('newest');
+  const [savedFormat, setFormat] = useLocalStorage({ key: 'vault-model-format', defaultValue: 'All' });
+  const [sort, setSort] = useLocalStorage({ key: 'vault-model-sort', defaultValue: 'newest' });
   const ordered = models.toSorted((a, b) => releasedOn(b) - releasedOn(a));
   const featured = ordered.find(model => model.image);
   const formats = ['All', ...new Set(ordered.map(model => model.type).filter(Boolean))];
+  const format = formats.includes(savedFormat) ? savedFormat : 'All';
   const matches = ordered.filter(model => (format === 'All' || model.type === format) &&
     (!search || [model.name, model.dir_name, model.type, model.released]
       .some(value => value.toLowerCase().includes(search))));

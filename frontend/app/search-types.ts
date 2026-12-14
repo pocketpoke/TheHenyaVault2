@@ -1,4 +1,4 @@
-export const searchKinds = ['VODs', 'Music', 'Models', 'Community Tags'] as const;
+export const searchKinds = ['Categories', 'VODs', 'Music', 'Models', 'Community Tags'] as const;
 export type SearchHit = {
   kind: typeof searchKinds[number]; title: string; detail: string; href: string; image?: string | null;
   tag?: { labels: string[]; emojiIds: Record<string, string> };

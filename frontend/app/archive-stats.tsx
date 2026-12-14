@@ -3,7 +3,7 @@
 import { Select } from '@mantine/core';
 import { CalendarDays, Clapperboard, Clock3, Film } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useLocalStorage } from '@mantine/hooks';
 import type { Stream } from './catalog';
 import { date } from './stream-card';
 import { getStreamFeatures, streamFeatureLabels } from './stream-summary';
@@ -24,8 +24,9 @@ function BarList({ rows, max }: { rows: { label: string; value: number; href?: s
 }
 
 export function ArchiveStats({ streams }: { streams: Stream[] }) {
-  const [year, setYear] = useState('all');
+  const [savedYear, setYear] = useLocalStorage({ key: 'vault-stats-year', defaultValue: 'all' });
   const years = [...new Set(streams.map(stream => stream.date.slice(0, 4)))].sort();
+  const year = years.includes(savedYear) ? savedYear : 'all';
   const allYears = year === 'all';
   const selection = allYears ? streams : streams.filter(stream => stream.date.startsWith(year + '-'));
   const timeline = (allYears ? years : months).map(label => ({ label, value: 0 }));
