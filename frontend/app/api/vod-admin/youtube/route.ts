@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
   if (Number(request.headers.get('content-length')) > 4096) return reply({ error: 'Import request is too large.' }, 413);
   const body = await request.json().catch(() => null);
   const action = body?.action;
-  const controlsRetry = action === 'retry' || action === 'cancel';
+  const controlsRetry = action === 'retry' || action === 'cancel' || action === 'approve';
   const id = controlsRetry ? null : videoId(body?.url);
   if (!controlsRetry && !id) return reply({ error: 'Paste an HTTPS link to a single YouTube video.' }, 400);
   const recording = typeof body?.recording === 'string' ? body.recording : '';
@@ -87,17 +87,24 @@ export async function POST(request: NextRequest) {
   if (!lock) return reply({ error: 'Another import request is being submitted.' }, 409);
   try {
     const existing = await jobFor(number);
-    if (controlsRetry && existing?.status !== 'retrying' && !(action === 'cancel' && existing?.status === 'queued')) {
-      return reply({ error: 'There is no scheduled retry to change.' }, 409);
+    if (action === 'approve' && (existing?.status !== 'awaiting_approval' || !existing.preview || body.updatedAt !== existing.updatedAt)) {
+      return reply({ error: 'The format preview changed. Review the latest resolution before approving.' }, 409);
     }
-    if (!controlsRetry && ['queued', 'downloading', 'retrying'].includes(existing?.status)) {
+    if (action === 'retry' && existing?.status !== 'retrying') {
+      return reply({ error: 'There is no scheduled retry.' }, 409);
+    }
+    if (action === 'cancel' && !['queued', 'retrying', 'awaiting_approval'].includes(existing?.status)) {
+      return reply({ error: 'There is no pending import to cancel.' }, 409);
+    }
+    if (!controlsRetry && ['queued', 'downloading', 'retrying', 'awaiting_approval'].includes(existing?.status)) {
       return reply({ error: 'This stream already has an import in progress.' }, 409);
     }
     if (existing?.status === 'done' && existing.chatStatus === 'attached' && existing.recording === recording &&
       existing.videoId === id && existing.part === part) return reply({ job: existing });
     const updatedAt = new Date().toISOString();
     const job = controlsRetry
-      ? { ...existing, status: action === 'cancel' ? 'cancelled' : 'queued', nextRetryAt: null, updatedAt }
+      ? { ...existing, status: action === 'cancel' ? 'cancelled' : 'queued', nextRetryAt: null, updatedAt,
+        ...(action === 'approve' ? { approvedFormat: existing.preview } : {}) }
       : { recording, videoId: id, part, status: 'queued', updatedAt };
     await writeFile(temporary, JSON.stringify(job), { flag: 'wx', mode: 0o600 });
     await rename(temporary, path.join(jobs, `${number}.json`));

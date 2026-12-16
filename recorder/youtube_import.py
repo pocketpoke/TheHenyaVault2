@@ -6,7 +6,7 @@ import subprocess
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from tempfile import TemporaryDirectory, TemporaryFile
+from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
@@ -15,32 +15,52 @@ from .files import read_json_file, write_json_file
 from .paths import ARCHIVE, DATA
 from .publish import duration_seconds, ffmpeg, generate_thumbnail
 
+BEST_FORMAT = ["-f", "bv*+ba/b", "-S", "res,fps"]
+ENDED_VIDEO = ["--match-filter", "live_status != is_live & live_status != is_upcoming"]
+
 
 def existing_video_id(source):
     url = urlsplit(source.get("source_url") or "")
     return parse_qs(url.query).get("v", [url.path.rstrip("/").rsplit("/", 1)[-1]])[0]
 
 
-def run_ytdlp(video_id, staging, shutdown, options, timeout):
+def run_ytdlp(video_id, staging, shutdown, options, timeout, report=None):
     profile = Path(os.environ.get("VAULT_YOUTUBE_CHROME_PROFILE", "/var/lib/vault-youtube/chrome/Default"))
     if (profile / "Cookies").is_file() or (profile / "Network/Cookies").is_file():
         options = ["--cookies-from-browser", f"chrome+basictext:{profile}", *options]
-    execute_ytdlp(video_id, staging, shutdown, options, timeout)
+    execute_ytdlp(video_id, staging, shutdown, options, timeout, report)
 
 
-def execute_ytdlp(video_id, staging, shutdown, options, timeout):
+def execute_ytdlp(video_id, staging, shutdown, options, timeout, report=None):
+    if report:
+        options = ["--progress", "--newline", "--progress-template",
+                   "download:VAULT_PROGRESS %(progress._percent_str)s", *options]
     args = [os.environ.get("YTDLP_BIN", "yt-dlp"), "--ignore-config", "--no-playlist", "--no-progress",
             "--js-runtimes", "node", "--socket-timeout", "30", *options,
             "-o", str(staging / "video.%(ext)s"), f"https://www.youtube.com/watch?v={video_id}"]
-    with TemporaryFile() as output, subprocess.Popen(args, stdout=output, stderr=output) as process:
+    logfile = staging / "downloader.log"
+    with logfile.open("wb") as output, logfile.open("rb") as reader, subprocess.Popen(args, stdout=output, stderr=output) as process:
         deadline = time.monotonic() + timeout
         while process.poll() is None:
             if shutdown.wait(1) or time.monotonic() > deadline:
                 process.kill()
                 raise ValueError("The YouTube download was interrupted or timed out.")
+            if report:
+                latest = None
+                while True:
+                    position = reader.tell()
+                    line = reader.readline()
+                    if not line.endswith(b"\n"):
+                        reader.seek(position)
+                        break
+                    match = re.fullmatch(rb"VAULT_PROGRESS\s+(\d+(?:\.\d+)?)%\s*", line)
+                    if match:
+                        latest = min(100, float(match[1]))
+                if latest is not None:
+                    report("video", latest)
         if process.returncode:
-            output.seek(max(0, output.seek(0, os.SEEK_END) - 8192))
-            details = output.read().decode("utf-8", errors="replace").lower()
+            reader.seek(max(0, reader.seek(0, os.SEEK_END) - 8192))
+            details = reader.read().decode("utf-8", errors="replace").lower()
             for pattern, reason in (
                 ("sign in", "YouTube requires sign-in for this request."),
                 ("private video", "The YouTube video is private."),
@@ -55,10 +75,29 @@ def execute_ytdlp(video_id, staging, shutdown, options, timeout):
             raise ValueError(f"The YouTube downloader exited with code {process.returncode}.")
 
 
-def download(video_id, staging, shutdown):
+def preview_format(video_id, shutdown):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+        raise ValueError("The YouTube video ID is invalid.")
+    with TemporaryDirectory(prefix="vault-youtube-preview-") as directory:
+        staging = Path(directory)
+        run_ytdlp(video_id, staging, shutdown,
+                  [*ENDED_VIDEO, *BEST_FORMAT, "--skip-download", "--write-info-json"], 120)
+        info = read_json_file(staging / "video.info.json", {})
+    height, format_id = info.get("height"), info.get("format_id")
+    if (info.get("id") != video_id or type(height) is not int or height < 1
+            or not isinstance(format_id, str) or not re.fullmatch(r"[\w-]+(?:\+[\w-]+)?", format_id, re.ASCII)):
+        raise ValueError("YouTube did not report a downloadable video with a known resolution.")
+    return {"formatId": format_id, "height": height, "width": info.get("width"), "fps": info.get("fps")}
+
+
+def download(video_id, staging, shutdown, report=None, approved=None):
+    formats = BEST_FORMAT
+    if approved:
+        video, separator, audio = approved["formatId"].partition("+")
+        selection = f"{video}[height={approved['height']}]" + (f"+{audio}" if separator else "")
+        formats = ["-f", selection]
     run_ytdlp(video_id, staging, shutdown, ["--write-info-json",
-                        "--match-filter", "live_status != is_live & live_status != is_upcoming",
-                        "-f", "bv*+ba/b", "-S", "res,fps", "--merge-output-format", "mkv", "--remux-video", "mkv"], 4 * 3600)
+                        *ENDED_VIDEO, *formats, "--merge-output-format", "mkv", "--remux-video", "mkv"], 4 * 3600, report)
     video = staging / "video.mkv"
     info = read_json_file(staging / "video.info.json", {})
     if not video.is_file() or info.get("id") != video_id:
@@ -79,7 +118,7 @@ def download_chat(video_id, staging, shutdown):
     return None, "unavailable", None
 
 
-def import_video(number, job, shutdown):
+def import_video(number, job, shutdown, report=lambda *_: None):
     recording = re.fullmatch(r"Streams/(\d+ - \d{2,4}-\d{2}-\d{2})/Twitch(?:/(\d+))?/(\d+)", job["recording"])
     video_id = job["videoId"]
     if not recording or not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
@@ -136,11 +175,14 @@ def import_video(number, job, shutdown):
     with TemporaryDirectory(prefix=".youtube-import-", dir=event) as temporary:
         staging = Path(temporary)
         if not current:
-            video, title, seconds = download(video_id, staging, shutdown)
+            report("video")
+            video, title, seconds = download(video_id, staging, shutdown, report, job.get("approvedFormat"))
+            report("playback")
             playback = staging / "playback.mp4"
             convert(ffmpeg(), os.environ.get("FFPROBE_PATH", "ffprobe"), video, playback)
             poster = staging / "thumbnail.jpg"
             has_poster = generate_thumbnail(video, poster, seconds)
+        report("chat")
         chat, chat_status, chat_error = download_chat(video_id, staging, shutdown)
         lock = event / "stream.json.lock"
         handle = lock.open("x")
@@ -213,7 +255,7 @@ def process_youtube_imports(shutdown):
                         continue
                 elif job.get("status") not in {"queued", "downloading"}:
                     continue
-                save(file, job, status="downloading", nextRetryAt=None)
+                save(file, job, status="downloading", nextRetryAt=None, stage=None, percent=None)
             except (OSError, ValueError, KeyError):
                 continue
             finally:
@@ -228,7 +270,16 @@ def process_youtube_imports(shutdown):
                      nextRetryAt=next_attempt.isoformat(), **updates)
 
             try:
-                imported, chat_status, chat_error = import_video(int(file.stem), job, shutdown)
+                def report(stage, percent=None):
+                    save(file, job, status="downloading", nextRetryAt=None, stage=stage, percent=percent)
+
+                if not job.get("approvedFormat"):
+                    report("checking")
+                    preview = preview_format(job["videoId"], shutdown)
+                    save(file, job, status="awaiting_approval", preview=preview, error=None,
+                         nextRetryAt=None, stage=None, percent=None)
+                    continue
+                imported, chat_status, chat_error = import_video(int(file.stem), job, shutdown, report)
                 if chat_error:
                     retry(chat_error, importedRecording=imported, chatStatus=chat_status)
                 else:
