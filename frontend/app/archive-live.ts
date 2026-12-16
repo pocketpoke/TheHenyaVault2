@@ -9,6 +9,7 @@ import { sampleVideo, taggedSampleDuration } from './sample-files';
 import { sampleMode } from './sample-mode';
 import type { LiveChat, LiveProgram, LiveSchedule } from './archive-live-types';
 import { replayChatUrl } from './chat-timing';
+import { preferredStreamThumbnail } from './stream-thumbnail';
 import { vodRevision } from './vod-edits';
 
 type Program = LiveProgram & { id: string; video: string; duration: number; chat?: LiveChat };
@@ -71,7 +72,7 @@ async function loadPrograms(): Promise<Program[]> {
         const query = new URLSearchParams({ recording: recording.id });
         const chatUrl = replayChatUrl(recording);
         parts.set(recording.part, { id: recording.id, title: recording.title, streamNumber: stream.number,
-          thumbnail: recording.thumbnail, href: '/vods/' + stream.number + '?' + query,
+          thumbnail: preferredStreamThumbnail(stream.recordings, recording), href: '/vods/' + stream.number + '?' + query,
           video: '/api/live/video?' + query, duration,
           chat: chatUrl ? { url: chatUrl, offset: video.chatOffset, excerptStart: 0 } : undefined });
       }

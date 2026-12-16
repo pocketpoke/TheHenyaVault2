@@ -5,6 +5,7 @@ import { lstat, readFile, readdir, realpath, stat } from 'node:fs/promises';
 
 import { dataPaths } from './data-config';
 import { asset } from './asset-url';
+import { preferredStreamThumbnail } from './stream-thumbnail';
 import { loadKaraokeEntries, loadReleases } from './music-editor-store';
 import type { VodFields } from './vod-edit-types';
 
@@ -164,7 +165,7 @@ async function getStream(day: string, includePrivate: boolean, tags?: IndexedTag
   const lead = recordings[0];
   return {
     number: event.number, date: event.date, private: privateStream, title: lead?.title ?? 'Stream ' + event.number,
-    thumbnail: lead?.thumbnail ?? null, recordings,
+    thumbnail: preferredStreamThumbnail(recordings), recordings,
     durationSeconds: twitchDurations.length && twitchDurations.every(seconds => seconds !== undefined)
       ? twitchDurations.reduce((total, seconds) => total + (seconds ?? 0), 0)
       : null,

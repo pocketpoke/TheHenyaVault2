@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs, urlsplit
+from urllib.request import urlopen
 from uuid import uuid4
 
 from .files import read_json_file, write_json_file
@@ -118,6 +119,27 @@ def download_chat(video_id, staging, shutdown):
     return None, "unavailable", None
 
 
+def fetch_youtube_thumbnail(video_id, poster):
+    limit = 8 * 1024 * 1024
+    for size in ("maxresdefault", "hqdefault"):
+        try:
+            with urlopen(f"https://i.ytimg.com/vi/{video_id}/{size}.jpg", timeout=10) as response:
+                data = response.read(limit + 1)
+            if len(data) > limit or not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9"):
+                continue
+            poster.write_bytes(data)
+            width = subprocess.check_output([
+                os.environ.get("FFPROBE_PATH", "ffprobe"), "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream=width", "-of", "csv=p=0", str(poster),
+            ], timeout=5, stderr=subprocess.DEVNULL)
+            if int(width) >= 320:
+                return True
+        except (OSError, ValueError, subprocess.SubprocessError):
+            continue
+    poster.unlink(missing_ok=True)
+    return False
+
+
 def import_video(number, job, shutdown, report=lambda *_: None):
     recording = re.fullmatch(r"Streams/(\d+ - \d{2,4}-\d{2}-\d{2})/Twitch(?:/(\d+))?/(\d+)", job["recording"])
     video_id = job["videoId"]
@@ -178,7 +200,7 @@ def import_video(number, job, shutdown, report=lambda *_: None):
             report("video")
             video, title, seconds = download(video_id, staging, shutdown, report, job.get("approvedFormat"))
             poster = staging / "thumbnail.jpg"
-            has_poster = generate_thumbnail(video, poster, seconds)
+            has_poster = fetch_youtube_thumbnail(video_id, poster) or generate_thumbnail(video, poster, seconds)
         report("chat")
         chat, chat_status, chat_error = download_chat(video_id, staging, shutdown)
         lock = event / "stream.json.lock"

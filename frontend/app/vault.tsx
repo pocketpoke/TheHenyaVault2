@@ -34,6 +34,7 @@ import { FavoriteButton, useWatchActivity } from './account-controls';
 import type { AccountOverviewData, PlaybackSource, SavedProgress } from './accounts';
 import StreamFilters, { emptyFilters, matchesFilters, type Filters } from './stream-filters';
 import type { Annotation, Model, Picture, Recording, Song, Stream } from './catalog';
+import { preferredStreamThumbnail } from './stream-thumbnail';
 import type { StreamSummary } from './stream-summary';
 import { asset } from './asset-url';
 import { PlaybackSlot, useMinimizedPlayback, usePlaybackDock } from './playback-dock';
@@ -76,6 +77,7 @@ function Watch({ stream, streams, initialRecording, initialTime, fromProgress, s
   const [details, setDetails] = useState<Details | null>(null);
   const [failed, setFailed] = useState(false);
   const record = stream.recordings.find(item => item.id === selected);
+  const poster = preferredStreamThumbnail(stream.recordings, record);
   const samplePlatform = useWatchSample && stream.number === 813 && record && record.part === null
     ? record.platform.toLowerCase()
     : null;
@@ -215,13 +217,13 @@ function Watch({ stream, streams, initialRecording, initialTime, fromProgress, s
           filename={'henya-' + stream.number + '-' + record?.platform.toLowerCase()} onTheater={() => setTheater(value => !value)}
           chapters={chapters} currentTime={time} emojiIds={details?.discordEmojiIds ?? {}}>
           <video key={selected} ref={player} slot="media" src={videoUrl}
-            poster={record?.thumbnail ?? undefined} aria-label={record?.platform + ' video'} playsInline
+            poster={poster ?? undefined} aria-label={record?.platform + ' video'} playsInline
             preload="metadata"
             onTimeUpdate={event => setTime(event.currentTarget.currentTime)}
             onSeeked={event => setTime(event.currentTarget.currentTime)}
             onEnded={event => { void playNext(event.currentTarget); }}
             onError={() => { setVideoError(true); setTheater(false); }} />
-        </WatchPlayer> : <div className="player" style={{ backgroundImage: record?.thumbnail ? 'url("' + record.thumbnail + '")' : undefined }}>
+        </WatchPlayer> : <div className="player" style={{ backgroundImage: poster ? 'url("' + poster + '")' : undefined }}>
           <div className="player-content">
             <CirclePlay size={46} strokeWidth={1.5} />
             <strong>{videoError ? 'This video could not be played.' : 'Video unavailable.'}</strong>

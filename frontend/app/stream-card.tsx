@@ -7,6 +7,7 @@ import type { Recording, Stream } from './catalog';
 import type { AccountOverviewData } from './accounts';
 import { getStreamFeatures, streamFeatureLabels, type StreamSummary } from './stream-summary';
 import { QueueToggle } from './vod-queue';
+import { preferredStreamThumbnail } from './stream-thumbnail';
 
 export function date(value: string) {
   return new Date(value + 'T12:00:00Z').toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
@@ -50,7 +51,7 @@ export function StreamCard({ stream, recording, href, meta, progress }: {
     : Math.floor(duration / 60) + ':' + String(Math.floor(duration % 60)).padStart(2, '0');
   const titleId = useId();
   const title = recording?.title ?? stream.title;
-  const thumbnail = recording?.thumbnail ?? stream.thumbnail;
+  const thumbnail = 'recordings' in stream ? preferredStreamThumbnail(stream.recordings, recording) : stream.thumbnail;
   const progressDuration = progress?.duration || duration || 0;
 
   return <div className={stream.private ? 'stream-card-shell private-vod-card' : 'stream-card-shell'}>

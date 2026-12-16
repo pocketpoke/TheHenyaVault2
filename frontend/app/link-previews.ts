@@ -3,6 +3,7 @@ import { asset, loadPictures, type loadCatalog } from './catalog';
 import { releaseHref, releaseThumbnail, songsAndCovers } from './music-releases';
 import { karaokePreviewHref, karaokePreviewSize, karaokeVideoEmbedsEnabled } from './karaoke-preview';
 import { vodIsPrivate } from './vod-edits';
+import { preferredStreamThumbnail } from './stream-thumbnail';
 
 type Catalog = Awaited<ReturnType<typeof loadCatalog>>;
 export type VaultQuery = Record<string, string | string[] | undefined>;
@@ -61,7 +62,7 @@ export async function linkPreview(path: string[], query: VaultQuery, load: () =>
         if (recording) params.set('recording', recording.id);
         title = recording?.title ?? stream.title;
         description = summary(['Stream ' + stream.number, stream.date, ...((recording?.categories ?? stream.categories).slice(0, 3))]);
-        image = recording?.thumbnail ?? stream.thumbnail ?? asset('branding', 'vods-hero-dark.png');
+        image = preferredStreamThumbnail(stream.recordings, recording) ?? asset('branding', 'vods-hero-dark.png');
       }
     } else if (section === 'models' && !mode) {
       const model = catalog.models.find(item => item.slug === detail);
