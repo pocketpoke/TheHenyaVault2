@@ -10,12 +10,11 @@ from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
-from migration.prepare_browser_video import convert
 from .files import read_json_file, write_json_file
 from .paths import ARCHIVE, DATA
-from .publish import duration_seconds, ffmpeg, generate_thumbnail
+from .publish import duration_seconds, generate_thumbnail
 
-BEST_FORMAT = ["-f", "bv*+ba/b", "-S", "res,fps"]
+BEST_FORMAT = ["-f", "bv[vcodec^=avc1][ext=mp4]+ba[acodec^=mp4a][ext=m4a]/b[vcodec^=avc1][acodec^=mp4a][ext=mp4]", "-S", "res,fps"]
 ENDED_VIDEO = ["--match-filter", "live_status != is_live & live_status != is_upcoming"]
 
 
@@ -94,11 +93,12 @@ def download(video_id, staging, shutdown, report=None, approved=None):
     formats = BEST_FORMAT
     if approved:
         video, separator, audio = approved["formatId"].partition("+")
-        selection = f"{video}[height={approved['height']}]" + (f"+{audio}" if separator else "")
+        selection = f"{video}[height={approved['height']}][vcodec^=avc1][ext=mp4]"
+        selection += f"+{audio}[acodec^=mp4a][ext=m4a]" if separator else "[acodec^=mp4a]"
         formats = ["-f", selection]
     run_ytdlp(video_id, staging, shutdown, ["--write-info-json",
-                        *ENDED_VIDEO, *formats, "--merge-output-format", "mkv", "--remux-video", "mkv"], 4 * 3600, report)
-    video = staging / "video.mkv"
+                        *ENDED_VIDEO, *formats, "--merge-output-format", "mp4"], 4 * 3600, report)
+    video = staging / "video.mp4"
     info = read_json_file(staging / "video.info.json", {})
     if not video.is_file() or info.get("id") != video_id:
         raise ValueError("YouTube did not return a completed video for that link.")
@@ -177,9 +177,6 @@ def import_video(number, job, shutdown, report=lambda *_: None):
         if not current:
             report("video")
             video, title, seconds = download(video_id, staging, shutdown, report, job.get("approvedFormat"))
-            report("playback")
-            playback = staging / "playback.mp4"
-            convert(ffmpeg(), os.environ.get("FFPROBE_PATH", "ffprobe"), video, playback)
             poster = staging / "thumbnail.jpg"
             has_poster = generate_thumbnail(video, poster, seconds)
         report("chat")
@@ -210,15 +207,13 @@ def import_video(number, job, shutdown, report=lambda *_: None):
                                                "platform": "youtube", "part": int(part) if part else None, "sources": []})
                 row = max((s.get("row_index", i) for _, i, s in sources() if s.get("vod_id") == twitch["vod_id"]), default=-1) + 1
                 name = f"youtube-{video_id}{video.suffix}"
-                playback_name = f"youtube-{video_id}-playback.mp4"
                 thumbnail = f"youtube-{video_id}.jpg" if has_poster else None
                 os.replace(video, target / name)
-                os.replace(playback, target / playback_name)
                 if thumbnail:
                     os.replace(poster, target / thumbnail)
                 chat_name = save_chat(chat)
                 data["sources"].append({"vod_id": twitch["vod_id"], "row_index": row, "video": name,
-                                        "playback_video": playback_name, "chat": chat_name,
+                                        "chat": chat_name,
                                         "source_url": f"https://www.youtube.com/watch?v={video_id}",
                                         "title": title or twitch.get("title"), "duration_seconds": seconds,
                                         "chat_offset_seconds": 0, "tags_offset_seconds": 0,
