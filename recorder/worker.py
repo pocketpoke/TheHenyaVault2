@@ -22,6 +22,7 @@ from .paths import DATA, LIVE_RECORDINGS_DIR
 from .files import read_json_file
 from .publish import ffmpeg, publish_capture
 from .chat_download import process_chat_jobs
+from .youtube_import import process_youtube_imports
 from .store import (
     consume_events,
     eastern_now,
@@ -868,11 +869,14 @@ if __name__ == "__main__":
             name="twitch-chat-download", daemon=True,
         )
         chat_worker.start()
+        youtube_worker = threading.Thread(target=process_youtube_imports, args=(shutdown,), name="youtube-import", daemon=True)
+        youtube_worker.start()
         try:
             main()
         finally:
             shutdown.set()
             chat_wake.set()
             chat_worker.join(timeout=5)
+            youtube_worker.join(timeout=5)
         save_state(status="stopped", enabled=False, current_recording_id=None, current_stream_id=None,
                    message="Recorder stopped")

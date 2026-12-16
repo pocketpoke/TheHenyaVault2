@@ -13,7 +13,7 @@ import { SearchResults } from './global-search';
 import type { SearchHit } from './search-types';
 import CategoryFilters from './category-filters';
 import CommunityTagText, { plainCommunityTag } from './community-tag-text';
-import EmoteImage from './emote-image';
+import { ReplayMessage, type ChatMessage } from './replay-message';
 import type { DiscordEmojiIds } from './discord-emojis';
 import WatchPlayer, { type PlayerChapter } from './watch-player';
 import WatchActions, { ShareAction } from './watch-actions';
@@ -32,7 +32,6 @@ import { AccountForm, AccountOverview, AccountSettings } from './account-panel';
 import { RecorderAdmin } from './recorder-admin';
 import { FavoriteButton, useWatchActivity } from './account-controls';
 import type { AccountOverviewData, PlaybackSource, SavedProgress } from './accounts';
-import type { ChatFragment } from './twitch-replay';
 import StreamFilters, { emptyFilters, matchesFilters, type Filters } from './stream-filters';
 import type { Annotation, Model, Picture, Recording, Song, Stream } from './catalog';
 import type { StreamSummary } from './stream-summary';
@@ -40,7 +39,6 @@ import { asset } from './asset-url';
 import { PlaybackSlot, useMinimizedPlayback, usePlaybackDock } from './playback-dock';
 
 type Section = 'home' | 'streams' | 'live' | 'models' | 'music' | 'pictures' | 'headpat' | 'stats';
-type ChatMessage = { seconds: number; author: string; text: string; fragments?: ChatFragment[] };
 
 type Details = { tags: Annotation[]; categories: { name: string }[]; tagsOffset: number; chatOffset: number; discordEmojiIds: DiscordEmojiIds };
 function streamsHref(categories: string[]) {
@@ -280,12 +278,7 @@ function Watch({ stream, streams, initialRecording, initialTime, fromProgress, s
             }) : <p className="muted">{failed ? 'Recording metadata is unavailable.' : details ? 'No community tags available.' : 'Loading community tags…'}</p>}
           </> : chatUrl ? <>
             {messages.length ? messages.map((message, i) =>
-              <div className="chat-message" key={message.seconds + ':' + i}>
-                <time>{timestamp(message.seconds)}</time>
-                <span><b>{message.author}</b> {message.fragments?.map((fragment, index) => fragment.emote
-                  ? <EmoteImage key={fragment.emote + ':' + index} src={fragment.emote} text={fragment.text} />
-                  : fragment.text) ?? message.text}</span>
-              </div>
+              <ReplayMessage key={message.seconds + ':' + i} message={message} />
             ) : <p className="muted">{chatError || failed ? 'Chat replay could not be loaded.' : !chat || !details ? 'Loading chat replay…' : 'Chat appears here as the video plays.'}</p>}
           </> : <p className="muted"><MessageSquare size={17} /> {record?.chat ? 'Chat replay is currently unavailable.' : 'No chat replay is listed for this recording.'}</p>}
         </div>

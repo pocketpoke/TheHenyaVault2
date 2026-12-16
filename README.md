@@ -18,6 +18,8 @@ The app can start with an empty catalog. Archive media, copied assets, catalog s
 
 Install [TwitchDownloaderCLI](https://github.com/lay295/TwitchDownloader/releases) on the recorder worker's `PATH` or set `TWITCHDL_BIN` in its environment. After a recording is published, the worker downloads the matching Twitch VOD's chat into the archive and updates the recording sidecar. If Twitch has yet to make the replay available, the worker retries in the background while the published video remains playable.
 
+The VOD editor can queue a YouTube video for download by the recorder worker. Select the Twitch recording to link, set the YouTube part number if needed, and paste the exact YouTube video link. The editor shows failed attempts and lets administrators retry immediately or cancel scheduled retries. Enable the feature by updating both the web app and the recorder worker. The recorder image includes yt-dlp, Node, and FFmpeg.
+
 ## Cut a release
 
 Use semantic versioning in `frontend/package.json`. The sidebar displays that version. Use a patch for fixes, a minor release for compatible additions, and a major release for breaking changes once the project reaches 1.0. The starting version is `0.1.0`.

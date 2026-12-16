@@ -118,16 +118,31 @@ function ExploreCard({ item, interval }: { item: ExploreSection; interval: numbe
   useEffect(() => {
     if (count < 2) return;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const timer = setInterval(() => {
-      if (document.hidden || motion.matches) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    function prepareNext() {
+      if (document.hidden || motion.matches) {
+        timer = setTimeout(prepareNext, interval);
+        return;
+      }
       const offset = 1 + Math.floor(Math.random() * (count - 1));
-      setIndex(previous => (previous + offset) % count);
-    }, interval);
-    return () => clearInterval(timer);
-  }, [count, interval]);
+      const next = (index + offset) % count;
+      const image = new Image();
+      image.src = item.previews[next].image;
+      const ready = image.decode().then(() => true, () => false);
+      timer = setTimeout(async () => {
+        const decoded = await ready;
+        if (!active) return;
+        if (decoded && !document.hidden && !motion.matches) setIndex(next);
+        else prepareNext();
+      }, interval);
+    }
+    prepareNext();
+    return () => { active = false; clearTimeout(timer); };
+  }, [count, index, interval, item.previews]);
   return <Link href={item.href} prefetch={false} className="home-explore-card">
     <div className="home-explore-art">
-      {current ? <img key={current.image} src={current.image} alt="" loading="lazy" /> : <item.icon size={30} aria-hidden="true" />}
+      {current ? <img src={current.image} alt="" /> : <item.icon size={30} aria-hidden="true" />}
     </div>
     <div className="home-explore-caption">
       <div><h3>{item.title}</h3><p>{current?.detail ?? item.detail}</p></div>
@@ -165,8 +180,11 @@ export function VaultHome({ streams, models, songs, releases, streamCount = stre
       <img className="hero-art" src={asset('branding', 'home-hero.png')} alt="" />
       <ChristmasLights count={18} />
       <div className="christmas-snowdrifts" aria-hidden="true" />
+      <div className="new-year-fireworks" aria-hidden="true"><i /><i /><i /><i /><i /><i /></div>
+      <div className="new-year-sparklers" aria-hidden="true"><i /><i /></div>
       <div className="hero-content">
         <span className="christmas-greeting">Merry Christmas, dayo!</span>
+        <span className="new-year-greeting">Happy New Year, dayo!</span>
         <h1 id="home-title">The Henya Vault</h1>
         <p>Everything Henya, all of the time, forever dayo.</p>
       </div>

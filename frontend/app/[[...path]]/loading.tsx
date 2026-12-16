@@ -7,17 +7,38 @@ function Block({ shape }: { shape: string }) {
   return <div className={`loading-block loading-${shape}`} />;
 }
 
-function Cards({ pictures = false }: { pictures?: boolean }) {
-  return <div className={`media-grid${pictures ? ' loading-picture-grid' : ''}`}>
+function Cards() {
+  return <div className="media-grid">
     {Array.from({ length: 8 }, (_, index) => <div className="loading-card" key={index}>
       <Block shape="tile" />
-      {!pictures && <><Block shape="line" /><Block shape="short-line" /></>}
+      <Block shape="line" /><Block shape="short-line" />
     </div>)}
+  </div>;
+}
+
+const pictureRatios = ['4 / 3', '16 / 9', '1 / 1', '3 / 4', '5 / 4', '16 / 9', '4 / 5', '3 / 2', '1 / 1'];
+
+function PicturesLoading() {
+  return <div className="vault-loading">
+    <span className="loading-status" role="status">Loading pictures…</span>
+    <div aria-hidden="true">
+      <div className="catalog-page-heading picture-heading">
+        <div><h1>Pictures</h1><Block shape="picture-count" /></div>
+        <div className="picture-order"><Block shape="picture-order" /></div>
+      </div>
+      <ul className="picture-masonry loading-picture-masonry">
+        {Array.from({ length: 25 }, (_, index) => <li key={index}>
+          <div className="loading-block loading-picture-tile" style={{ aspectRatio: pictureRatios[index % pictureRatios.length] }} />
+        </li>)}
+      </ul>
+      <div className="picture-random loading-block loading-picture-random" />
+    </div>
   </div>;
 }
 
 export default function Loading() {
   const [, section, detail] = (usePathname() ?? '').split('/');
+  if (section === 'pictures') return <PicturesLoading />;
   const watch = (section === 'vods' || section === 'music') && Boolean(detail);
   const model = section === 'models' && Boolean(detail);
   const catalog = !detail && ['vods', 'models', 'music'].includes(section);
@@ -45,7 +66,7 @@ export default function Loading() {
       </>}
       {section !== 'live' && <>
         {(home || catalog || watch) && <Block shape="subheading" />}
-        <Cards pictures={section === 'pictures'} />
+        <Cards />
       </>}
     </div>
   </div>;

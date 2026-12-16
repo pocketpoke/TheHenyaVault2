@@ -7,10 +7,11 @@ import { path as bundledFfmpeg } from '@ffmpeg-installer/ffmpeg';
 import { archive, loadRecordingSource, loadStreams } from './catalog';
 import { sampleVideo, taggedSampleDuration } from './sample-files';
 import { sampleMode } from './sample-mode';
-import type { LiveProgram, LiveSchedule } from './archive-live-types';
+import type { LiveChat, LiveProgram, LiveSchedule } from './archive-live-types';
+import { replayChatUrl } from './chat-timing';
 import { vodRevision } from './vod-edits';
 
-type Program = LiveProgram & { id: string; video: string; duration: number };
+type Program = LiveProgram & { id: string; video: string; duration: number; chat?: LiveChat };
 let cached: { until: number; revision: string; programs: Promise<Program[]> } | undefined;
 const run = promisify(execFile);
 
@@ -28,7 +29,9 @@ export async function archiveLiveVideo(id: string, original = false) {
   if (!root || !directory.startsWith(root + path.sep) || path.dirname(target) !== directory
     || path.relative(root, directory).split(path.sep).join('/') !== id.slice(0, id.lastIndexOf('/'))) return null;
   const info = await stat(target).catch(() => null);
-  return info?.isFile() && info.size > 0 ? { path: target, type, stamp: `${info.size}:${info.mtimeMs}` } : null;
+  return info?.isFile() && info.size > 0
+    ? { path: target, type, stamp: `${info.size}:${info.mtimeMs}`, chatOffset: recording.source.chat_offset_seconds ?? 0 }
+    : null;
 }
 
 let probed = new Map<string, { stamp: string; seconds: number }>();
@@ -66,9 +69,11 @@ async function loadPrograms(): Promise<Program[]> {
         if (!recording.durationSeconds) measurements.set(video.path, { stamp: video.stamp, seconds });
         if (!Number.isSafeInteger(duration) || duration <= 0) continue;
         const query = new URLSearchParams({ recording: recording.id });
+        const chatUrl = replayChatUrl(recording);
         parts.set(recording.part, { id: recording.id, title: recording.title, streamNumber: stream.number,
           thumbnail: recording.thumbnail, href: '/vods/' + stream.number + '?' + query,
-          video: '/api/live/video?' + query, duration });
+          video: '/api/live/video?' + query, duration,
+          chat: chatUrl ? { url: chatUrl, offset: video.chatOffset, excerptStart: 0 } : undefined });
       }
       return [...parts.values()];
     }));
@@ -81,8 +86,11 @@ async function loadPrograms(): Promise<Program[]> {
   try {
     const info = await stat(sampleVideo('twitch', true).path);
     if (info.isFile() && info.size > 0) {
+      const twitch = sample.recordings.find(recording => recording.platform === 'Twitch' && recording.part === null);
+      const source = twitch && await loadRecordingSource(twitch.id);
       return [{ id: 'local-sample', title: sample.title, streamNumber: sample.number, thumbnail: sample.thumbnail,
         href: '/vods/813', video: '/sample?platform=twitch&kind=video&excerpt=tagged',
+        chat: { url: '/sample?platform=twitch&kind=chat&format=emotes', offset: source?.source.chat_offset_seconds ?? 0, excerptStart: 600 },
         duration: Math.round(await taggedSampleDuration('twitch') * 1000) }];
     }
   } catch {
@@ -123,6 +131,6 @@ export async function liveSchedule(): Promise<LiveSchedule> {
   });
   const current = order[index];
   const next = order[index + 1] ?? shuffled(programs, cycle + 1)[0];
-  return { serverTime, current: { ...publicProgram(current), start, end: start + current.duration, video: current.video },
+  return { serverTime, current: { ...publicProgram(current), start, end: start + current.duration, video: current.video, chat: current.chat },
     next: publicProgram(next) };
 }

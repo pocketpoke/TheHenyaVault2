@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 from tempfile import NamedTemporaryFile
+import time
 from uuid import uuid4
 
 
@@ -31,6 +32,35 @@ def convert(ffmpeg, ffprobe, original, output):
         pending.unlink(missing_ok=True)
 
 
+def publish_playback_files(sidecar, lock, copies):
+    for attempt in range(60):
+        try:
+            handle = lock.open("x")
+            break
+        except FileExistsError:
+            if attempt == 59:
+                raise
+            time.sleep(1)
+    try:
+        latest = json.loads(sidecar.read_bytes())
+        for index, original, playback in copies:
+            source = latest["sources"][index]
+            if source["video"] != original:
+                raise ValueError(f"Recording changed during conversion: {sidecar}")
+            source.setdefault("playback_video", playback)
+        with NamedTemporaryFile(dir=sidecar.parent, delete=False) as temporary:
+            temporary.write((json.dumps(latest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+        pending = Path(temporary.name)
+        try:
+            pending.chmod(sidecar.stat().st_mode & 0o777)
+            pending.replace(sidecar)
+        finally:
+            pending.unlink(missing_ok=True)
+    finally:
+        handle.close()
+        lock.unlink()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
@@ -46,7 +76,7 @@ def main():
         if sidecar.is_symlink() or not sidecar.resolve().is_relative_to(streams.resolve()):
             raise ValueError(f"Sidecar outside the archive: {sidecar}")
         metadata = json.loads(sidecar.read_bytes())
-        changed = False
+        copies = []
         for index, source in enumerate(metadata["sources"]):
             filename = source["video"]
             if Path(filename).suffix.lower() != ".mkv" or source.get("playback_video"):
@@ -61,18 +91,11 @@ def main():
                     convert(args.ffmpeg, args.ffprobe, original, output)
                 elif output.is_symlink() or tracks(args.ffprobe, output)["video"] != "h264":
                     raise ValueError(f"Conflicting playback file: {output}")
-                source["playback_video"] = output.name
-                changed = True
+                copies.append((index, filename, output.name))
             count += 1
-        if changed:
-            with NamedTemporaryFile(dir=sidecar.parent, delete=False) as temporary:
-                temporary.write((json.dumps(metadata, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
-            pending = Path(temporary.name)
-            try:
-                pending.chmod(sidecar.stat().st_mode & 0o777)
-                pending.replace(sidecar)
-            finally:
-                pending.unlink(missing_ok=True)
+        if copies:
+            stream = streams / sidecar.relative_to(streams).parts[0]
+            publish_playback_files(sidecar, stream / "stream.json.lock", copies)
     print(f"{'Prepared' if args.apply else 'Would prepare'} {count} MKV recordings.")
 
 

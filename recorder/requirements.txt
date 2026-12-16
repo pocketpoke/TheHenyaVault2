@@ -1,2 +1,3 @@
 streamlink==8.6.3
 tzdata
+yt-dlp[default]

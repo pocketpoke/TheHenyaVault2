@@ -2,14 +2,16 @@
 
 import { ActionIcon, Button, Drawer, useMantineColorScheme } from '@mantine/core';
 import { useLocalStorage, useMediaQuery } from '@mantine/hooks';
-import { BarChart3, ChevronLeft, ChevronRight, Clapperboard, Hand, House, Image as ImageIcon, Menu, MessageSquare, Moon, Music2, Pause, Play, Radio, Repeat, Shirt, Snowflake, Sun, UserRound } from 'lucide-react';
+import { BarChart3, ChevronLeft, ChevronRight, Clapperboard, Hand, House, Image as ImageIcon, Megaphone, Menu, MessageSquare, Moon, Music2, Pause, Play, Radio, Repeat, Shirt, Snowflake, Sparkles, Sun, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { version } from '../package.json';
 import { GlobalSearch } from './global-search';
 import { OpenVodQueue } from './vod-queue';
 import { ChristmasLights } from './christmas-lights';
+import { AdminTools, type ThemePreview } from './site-notice-controls';
+import { NewYearCursor } from './new-year-cursor';
 
 type Section = keyof typeof sectionPaths;
 export const sections = [{ id: 'home', label: 'Home', icon: House }, { id: 'streams', label: 'Streams', icon: Clapperboard },
@@ -18,10 +20,11 @@ export const sections = [{ id: 'home', label: 'Home', icon: House }, { id: 'stre
   { id: 'live', label: '24/7 Replay', icon: Repeat }, { id: 'stats', label: 'Statistics', icon: BarChart3 }] as const;
 export const sectionPaths = { home: '/', streams: '/vods', live: '/live', models: '/models', music: '/music', pictures: '/pictures', headpat: '/headpat', stats: '/stats' };
 
-function SidebarContents({ section, onNavigate, onThemeToggle, december, christmas, onChristmasToggle, staticSnow, onSnowToggle, collapsed = false, canManageAccounts, onRecorder }: {
+type SeasonalControls = { name: string; icon: typeof Snowflake; enabled: boolean; toggle: () => void; staticMotion: boolean; toggleMotion: () => void };
+
+function SidebarContents({ section, onNavigate, onThemeToggle, seasonal, collapsed = false, canManageAccounts, onRecorder }: {
   section?: Section; onNavigate: () => void; onThemeToggle: () => void; collapsed?: boolean;
-  december: boolean; christmas: boolean; onChristmasToggle: () => void;
-  staticSnow: boolean; onSnowToggle: () => void;
+  seasonal?: SeasonalControls;
   canManageAccounts?: boolean; onRecorder: boolean;
 }) {
   return <>
@@ -49,16 +52,16 @@ function SidebarContents({ section, onNavigate, onThemeToggle, december, christm
       </>}
     </nav>
     <div className="sidebar-bottom">
-      {december && <div className="christmas-controls">
-        <div className="christmas-toggle-wrap"><Button className="sidebar-theme sidebar-christmas" variant={christmas ? 'light' : 'default'} fullWidth
-          aria-label="Christmas theme" aria-pressed={christmas} title={collapsed ? 'Christmas theme' : undefined}
-          onClick={onChristmasToggle}>
-          <Snowflake size={17} aria-hidden="true" /><span>Christmas theme</span>
+      {seasonal && <div className="christmas-controls">
+        <div className="christmas-toggle-wrap"><Button className="sidebar-theme sidebar-christmas" variant={seasonal.enabled ? 'light' : 'default'} fullWidth
+          aria-label={`${seasonal.name} theme`} aria-pressed={seasonal.enabled} title={collapsed ? `${seasonal.name} theme` : undefined}
+          onClick={seasonal.toggle}>
+          <seasonal.icon size={17} aria-hidden="true" /><span>{seasonal.name} theme</span>
         </Button></div>
-        {christmas && <ActionIcon className="christmas-motion" variant="default"
-          aria-label={staticSnow ? 'Play Christmas animations' : 'Pause Christmas animations'}
-          title={staticSnow ? 'Play Christmas animations' : 'Pause Christmas animations'} onClick={onSnowToggle}>
-          {staticSnow ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+        {seasonal.enabled && <ActionIcon className="christmas-motion" variant="default"
+          aria-label={`${seasonal.staticMotion ? 'Play' : 'Pause'} ${seasonal.name} animations`}
+          title={`${seasonal.staticMotion ? 'Play' : 'Pause'} ${seasonal.name} animations`} onClick={seasonal.toggleMotion}>
+          {seasonal.staticMotion ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
         </ActionIcon>}
       </div>}
       <Button className="sidebar-theme" variant="default" fullWidth aria-label="Toggle light and dark mode"
@@ -75,8 +78,8 @@ function SidebarContents({ section, onNavigate, onThemeToggle, december, christm
   </>;
 }
 
-export default function VaultShell({ children, username, canManageAccounts }: {
-  children: ReactNode; username?: string; canManageAccounts: boolean;
+export default function VaultShell({ children, username, canManageAccounts, initialNotice }: {
+  children: ReactNode; username?: string; canManageAccounts: boolean; initialNotice: string;
 }) {
   const route = usePathname();
   const searchQuery = useSearchParams().get('q') ?? '';
@@ -86,26 +89,72 @@ export default function VaultShell({ children, username, canManageAccounts }: {
   const onAdmin = sectionName === 'admin';
   const onRecorder = route === '/admin/recorder';
   const [mobile, setMobile] = useState(false);
+  const [notice, setNotice] = useState(initialNotice);
+  const noticeVersion = useRef(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function refreshNotice() {
+      const version = ++noticeVersion.current;
+      try {
+        const response = await fetch('/api/site-notice', { signal: controller.signal, cache: 'no-store' });
+        if (!response.ok) return;
+        const { message } = await response.json();
+        if (!controller.signal.aborted && version === noticeVersion.current) setNotice(message);
+      } catch {
+        // Keep showing the last notice until the next successful refresh.
+      }
+    }
+    if (!document.hidden) void refreshNotice();
+    const timer = setInterval(() => { if (!document.hidden) void refreshNotice(); }, 30_000);
+    return () => { controller.abort(); clearInterval(timer); };
+  }, [route]);
   const smallScreen = useMediaQuery('(max-width: 680px)');
   const [collapsed, setCollapsed] = useLocalStorage({ key: 'vault-sidebar-collapsed', defaultValue: false });
   const [season, setSeason] = useLocalStorage<'auto' | 'on' | 'off'>({ key: 'vault-christmas-theme', defaultValue: 'auto' });
   const [snowMotion, setSnowMotion] = useLocalStorage<'auto' | 'motion' | 'static'>({ key: 'vault-christmas-motion', defaultValue: 'auto' });
+  const [newYearPreference, setNewYearPreference] = useLocalStorage({ key: 'vault-new-year-theme', defaultValue: true });
+  const [fireworksMotion, setFireworksMotion] = useLocalStorage<'auto' | 'motion' | 'static'>({ key: 'vault-new-year-motion', defaultValue: 'auto' });
+  const [savedThemePreview, setThemePreview] = useLocalStorage<ThemePreview>({ key: 'vault-admin-theme-preview', defaultValue: 'auto' });
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const staticSnow = snowMotion === 'static' || (snowMotion === 'auto' && reduceMotion);
-  const toggleSnow = () => setSnowMotion(staticSnow ? 'motion' : 'static');
-  const [december, setDecember] = useState(false);
-  const christmas = december && season !== 'off';
-  const toggleChristmas = () => setSeason(christmas ? 'off' : 'on');
+  const staticFireworks = fireworksMotion === 'static' || (fireworksMotion === 'auto' && reduceMotion);
+  const [calendarHoliday, setHoliday] = useState<'christmas' | 'new-year'>();
+  const themePreview = canManageAccounts ? savedThemePreview : 'auto';
+  const holiday = themePreview === 'auto' ? calendarHoliday : themePreview;
+  const christmas = holiday === 'christmas' && (themePreview === 'christmas' || season !== 'off');
+  const newYear = holiday === 'new-year' && (themePreview === 'new-year' || newYearPreference);
+  const seasonal: SeasonalControls | undefined = holiday === 'christmas' ? {
+    name: 'Christmas', icon: Snowflake, enabled: christmas,
+    toggle: () => themePreview === 'christmas' ? setThemePreview('standard') : setSeason(christmas ? 'off' : 'on'),
+    staticMotion: staticSnow, toggleMotion: () => setSnowMotion(staticSnow ? 'motion' : 'static'),
+  } : holiday === 'new-year' ? {
+    name: 'New Year', icon: Sparkles, enabled: newYear,
+    toggle: () => themePreview === 'new-year' ? setThemePreview('standard') : setNewYearPreference(!newYear),
+    staticMotion: staticFireworks, toggleMotion: () => setFireworksMotion(staticFireworks ? 'motion' : 'static'),
+  } : undefined;
   const { toggleColorScheme } = useMantineColorScheme({ keepTransitions: true });
   const chooseSection = () => setMobile(false);
   useEffect(() => setMobile(false), [route]);
-  useEffect(() => setDecember(new Date().getMonth() === 11), []);
+  useEffect(() => {
+    function updateHoliday() {
+      const now = new Date();
+      const month = now.getMonth();
+      const day = now.getDate();
+      setHoliday(month === 11 ? (day < 26 ? 'christmas' : 'new-year')
+        : month === 0 && day <= 7 ? 'new-year' : undefined);
+    }
+    updateHoliday();
+    const timer = setInterval(updateHoliday, 60_000);
+    return () => clearInterval(timer);
+  }, []);
   useEffect(() => {
     if (christmas) document.documentElement.dataset.vaultSeason = 'christmas';
+    else if (newYear) document.documentElement.dataset.vaultSeason = 'new-year';
     else delete document.documentElement.dataset.vaultSeason;
     return () => { delete document.documentElement.dataset.vaultSeason; };
-  }, [christmas]);
-  return <div className={collapsed ? 'shell sidebar-collapsed' : 'shell'} data-christmas-motion={snowMotion}>
+  }, [christmas, newYear]);
+  return <div className={collapsed ? 'shell sidebar-collapsed' : 'shell'} data-christmas-motion={snowMotion}
+    data-new-year-motion={staticFireworks ? 'static' : 'motion'}>
     {christmas && <div className="christmas-snowfall" aria-hidden="true">
       {Array.from({ length: 62 }, (_, index) => <i key={index} style={{
         left: `${(index * 47 + 9) % 100}%`,
@@ -113,6 +162,11 @@ export default function VaultShell({ children, username, canManageAccounts }: {
         animationDuration: `${17 + (index * 11) % 15}s`,
       }} />)}
     </div>}
+    {newYear && <div className="new-year-background" aria-hidden="true">
+      {[[8, 18], [30, 8], [68, 17], [92, 30], [17, 64], [43, 85], [72, 58], [93, 86]].map(([left, top], index) =>
+        <i key={left} style={{ left: `${left}%`, top: `${top}%`, animationDelay: `-${1.8 + index * 1.3}s` }} />)}
+    </div>}
+    {newYear && !staticFireworks && <NewYearCursor />}
     <header className="top">
       <div className="brand">
         <ActionIcon className="mobile-menu" variant="subtle" aria-label="Open navigation" aria-expanded={mobile && smallScreen}
@@ -123,6 +177,10 @@ export default function VaultShell({ children, username, canManageAccounts }: {
       </div>
       <GlobalSearch key={onSearch ? searchQuery : route} initialQuery={onSearch ? searchQuery : ''} />
       <div className="header-actions">
+        {canManageAccounts && <AdminTools notice={notice} themePreview={themePreview} onThemePreview={setThemePreview} onUpdate={message => {
+          noticeVersion.current++;
+          setNotice(message);
+        }} />}
         <OpenVodQueue />
         <Button component={Link} href={username ? '/account' : '/account/login'}
           className="header-account" variant="light" radius="xl" aria-label={username ? `Account for ${username}` : 'Sign in'}
@@ -135,8 +193,7 @@ export default function VaultShell({ children, username, canManageAccounts }: {
     <aside className="sidebar">
       <div className="sidebar-scroll" id="vault-sidebar">
         <SidebarContents section={onSearch || onAdmin ? undefined : section} onNavigate={chooseSection}
-          onThemeToggle={() => toggleColorScheme()} december={december} christmas={christmas} onChristmasToggle={toggleChristmas}
-          staticSnow={staticSnow} onSnowToggle={toggleSnow}
+          onThemeToggle={() => toggleColorScheme()} seasonal={seasonal}
           collapsed={collapsed} canManageAccounts={canManageAccounts} onRecorder={onRecorder} />
       </div>
       <ActionIcon className="sidebar-toggle" variant="default" radius="xl" size={30}
@@ -147,10 +204,14 @@ export default function VaultShell({ children, username, canManageAccounts }: {
     </aside>
     <Drawer opened={mobile && smallScreen} onClose={() => setMobile(false)} title="Navigation" size={264}>
       <div className="sidebar-drawer"><SidebarContents section={onSearch || onAdmin ? undefined : section}
-        onNavigate={chooseSection} onThemeToggle={() => toggleColorScheme()} december={december} christmas={christmas} onChristmasToggle={toggleChristmas}
-        staticSnow={staticSnow} onSnowToggle={toggleSnow}
+        onNavigate={chooseSection} onThemeToggle={() => toggleColorScheme()} seasonal={seasonal}
         canManageAccounts={canManageAccounts} onRecorder={onRecorder} /></div>
     </Drawer>
-    <main>{children}</main>
+    <main>
+      <div role="status" aria-live="polite">
+        {notice && <div className="site-notice"><Megaphone size={18} aria-hidden="true" /><span>{notice}</span></div>}
+      </div>
+      {children}
+    </main>
   </div>;
 }

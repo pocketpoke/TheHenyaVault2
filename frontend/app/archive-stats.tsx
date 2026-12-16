@@ -84,7 +84,7 @@ export function ArchiveStats({ streams }: { streams: Stream[] }) {
         </section>
       </div>
       {peak && <section className="archive-stats-highlight">
-        <h2>Longest stream with a known duration</h2>
+        <h2>Longest stream</h2>
         <Link href={'/vods/' + peak.number} prefetch={false}>{peak.title}</Link>
         <p className="muted">{Math.floor(peak.durationSeconds / 3600)}h {Math.floor(peak.durationSeconds / 60) % 60}m · {date(peak.date)} · Stream {peak.number}</p>
       </section>}

@@ -7,6 +7,8 @@ export type LiveProgram = {
 
 export type LiveSchedule = {
   serverTime: number;
-  current: (LiveProgram & { start: number; end: number; video: string }) | null;
+  current: (LiveProgram & { start: number; end: number; video: string; chat?: LiveChat }) | null;
   next: LiveProgram | null;
 };
+
+export type LiveChat = { url: string; offset: number; excerptStart: number };

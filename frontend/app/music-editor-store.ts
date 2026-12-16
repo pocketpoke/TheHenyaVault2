@@ -96,12 +96,20 @@ async function prepareKaraoke(directory: string, body: ReadableStream<Uint8Array
   await pipeline(Readable.fromWeb(body as Parameters<typeof Readable.fromWeb>[0]), limit,
     createWriteStream(video, { flags: 'wx' }), { signal });
   if (!bytes) throw new MusicEditError('Choose an MP4 video to upload.');
-  const ffmpeg = (args: string[]) => run(process.env.FFMPEG_PATH || bundledFfmpeg, [
-    '-nostdin', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file', '-f', 'mov', '-i', video, ...args,
+  const ffmpeg = (args: string[], inputOptions: string[] = [], logLevel = 'error') => run(process.env.FFMPEG_PATH || bundledFfmpeg, [
+    '-nostdin', '-hide_banner', '-nostats', '-loglevel', logLevel, '-protocol_whitelist', 'file', '-f', 'mov',
+    ...inputOptions, '-i', video, ...args,
   ], { timeout: 300_000, signal, windowsHide: true });
   try {
-    await ffmpeg(['-map', '0:a:0', '-c:a', 'copy', '-movflags', '+faststart', path.join(/* turbopackIgnore: true */ directory, mediaNames.audio)]);
-    await ffmpeg(['-map', '0:v:0', '-frames:v', '1', '-vf', 'scale=min(640\\,iw):-2', '-q:v', '3', path.join(/* turbopackIgnore: true */ directory, mediaNames.thumbnail)]);
+    const { stderr } = await ffmpeg(['-map', '0:a:0', '-c:a', 'copy', '-movflags', '+faststart', path.join(/* turbopackIgnore: true */ directory, mediaNames.audio)], [], 'info');
+    const duration = /Duration:\s+(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr);
+    const seconds = duration ? Number(duration[1]) * 3600 + Number(duration[2]) * 60 + Number(duration[3]) : 0;
+    const poster = path.join(/* turbopackIgnore: true */ directory, mediaNames.thumbnail);
+    const thumbnailArgs = ['-y', '-map', '0:v:0', '-frames:v', '1', '-vf', 'scale=min(640\\,iw):-2', '-q:v', '3', poster];
+    if (seconds > 0) {
+      await ffmpeg(thumbnailArgs, ['-ss', String(seconds * (0.05 + Math.random() * 0.9))]);
+    }
+    if (!(await stat(poster).catch(() => null))?.size) await ffmpeg(thumbnailArgs);
     for (const filename of [mediaNames.video, mediaNames.audio, mediaNames.thumbnail]) {
       if (!(await stat(path.join(directory, filename))).size) throw new Error('Empty media');
     }

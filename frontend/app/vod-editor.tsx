@@ -9,6 +9,7 @@ import type { VodAudit, VodEditState, VodFields } from './vod-edit-types';
 import type { DiscordEmojiIds } from './discord-emojis';
 import { VodOffsetPreview } from './vod-offset-preview';
 import { TagImportDialog } from './tag-import-dialog';
+import { YoutubeVodImport } from './youtube-vod-import';
 
 const fieldNames: Record<keyof VodFields, string> = {
   title: 'Title', categories: 'Categories', tags: 'Community tags', chatOffset: 'Chat offset',
@@ -35,6 +36,8 @@ export function VodEditor({ stream, initialRecording, initialTime, useWatchSampl
   const [file, setFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<string>();
   const [resetThumbnail, setResetThumbnail] = useState(false);
+  const [youtubeThumbnailUrl, setYoutubeThumbnailUrl] = useState('');
+  const [fetchingThumbnail, setFetchingThumbnail] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -46,6 +49,8 @@ export function VodEditor({ stream, initialRecording, initialTime, useWatchSampl
   const source = stream.recordings.find(item => item.id === recording);
   const twitchSource = stream.recordings.find(item => item.platform === 'Twitch' && item.vodId === source?.vodId
     && item.part === source.part);
+  const linkedYoutube = source?.platform === 'YouTube' ? source.source : stream.recordings.find(item =>
+    item.platform === 'YouTube' && item.vodId === source?.vodId && item.part === source?.part)?.source;
   const thumbnail = file ? filePreview : resetThumbnail ? data?.originalThumbnail : draft?.fields.thumbnail;
 
   useEffect(() => {
@@ -61,6 +66,7 @@ export function VodEditor({ stream, initialRecording, initialTime, useWatchSampl
     setDraft(undefined);
     setFile(null);
     setResetThumbnail(false);
+    setYoutubeThumbnailUrl('');
     setError('');
     getEdit(recording, undefined, controller.signal).then(result => {
       if (controller.signal.aborted) return;
@@ -73,6 +79,24 @@ export function VodEditor({ stream, initialRecording, initialTime, useWatchSampl
 
   function setField<K extends keyof VodFields>(key: K, value: VodFields[K]) {
     setDraft(current => current && ({ ...current, fields: { ...current.fields, [key]: value } }));
+  }
+
+  async function fetchYoutubeThumbnail() {
+    const url = youtubeThumbnailUrl.trim() || linkedYoutube;
+    if (!url || fetchingThumbnail) return;
+    setFetchingThumbnail(true);
+    setError('');
+    try {
+      const response = await fetch('/api/vod-admin/youtube?' + new URLSearchParams({ thumbnail: url }));
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        throw new Error(result?.error ?? 'The YouTube thumbnail could not be fetched.');
+      }
+      setFile(new File([await response.blob()], 'youtube-thumbnail.webp', { type: 'image/webp' }));
+      setResetThumbnail(false);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'The YouTube thumbnail could not be fetched.');
+    } finally { setFetchingThumbnail(false); }
   }
 
   async function submit(undo?: VodAudit) {
@@ -137,7 +161,7 @@ export function VodEditor({ stream, initialRecording, initialTime, useWatchSampl
       <div className="vod-edit-column vod-edit-sidebar">
         <section className="vod-edit-section vod-edit-recording" aria-label="Recording details">
           <h2>Recording details</h2>
-          <Select label="Recording" data={sources} value={recording} allowDeselect={false} disabled={busy}
+          <Select label="Recording" data={sources} value={recording} allowDeselect={false} disabled={busy || fetchingThumbnail}
             onChange={value => { if (value && mayDiscard()) { setNotice(''); setRecording(value); } }} />
           {draft && <>
             <TextInput label="Title" required maxLength={500} value={draft.fields.title}
@@ -146,6 +170,8 @@ export function VodEditor({ stream, initialRecording, initialTime, useWatchSampl
               onChange={event => setCategories(event.currentTarget.value)} />
           </>}
         </section>
+        <YoutubeVodImport stream={stream.number} recording={source?.platform === 'Twitch' ? source.id : undefined}
+          twitchPart={source?.platform === 'Twitch' ? source.part : null} disabled={busy} />
         {draft && <>
         <section className="vod-edit-section vod-edit-thumbnail-panel" aria-labelledby="vod-thumbnail-heading">
           <h2 id="vod-thumbnail-heading">Thumbnail</h2>
@@ -157,6 +183,11 @@ export function VodEditor({ stream, initialRecording, initialTime, useWatchSampl
               <FileInput label="Replace thumbnail" placeholder="Choose an image" description="PNG, JPG, WebP, AVIF, or GIF, up to 8 MB"
                 leftSection={<Upload size={16} aria-hidden="true" />} accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
                 value={file} onChange={value => { setFile(value); if (value) setResetThumbnail(false); }} clearable />
+              <TextInput label="YouTube video URL" placeholder={linkedYoutube ? 'Use linked YouTube video' : 'Paste a YouTube video link'}
+                value={youtubeThumbnailUrl} maxLength={500} onChange={event => setYoutubeThumbnailUrl(event.currentTarget.value)}
+                onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} />
+              <Button type="button" size="compact-sm" variant="light" loading={fetchingThumbnail}
+                disabled={busy || !(youtubeThumbnailUrl.trim() || linkedYoutube)} onClick={() => void fetchYoutubeThumbnail()}>Fetch from YouTube</Button>
               <Checkbox label="Restore original thumbnail" checked={resetThumbnail}
                 disabled={!file && !resetThumbnail && draft.fields.thumbnail === data?.originalThumbnail}
                 onChange={event => { setResetThumbnail(event.currentTarget.checked); setFile(null); }} />

@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from datetime import date
 import os
+from random import uniform
 from pathlib import Path
 import re
 import shutil
@@ -54,6 +55,17 @@ def duration_seconds(video):
     return duration
 
 
+def generate_thumbnail(video, poster, length):
+    for offset in (uniform(length * 0.05, length * 0.95), 0):
+        preview = subprocess.run([ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
+                                  "-ss", str(offset), "-i", str(video),
+                                  "-frames:v", "1", "-vf", "scale=640:-2", str(poster)],
+                                 capture_output=True, timeout=30)
+        if preview.returncode == 0 and poster.is_file() and poster.stat().st_size:
+            return poster.name
+    return None
+
+
 def publish_capture(recording_dir, meta, archive=ARCHIVE):
     if meta.get("status") != "completed" or not meta.get("id"):
         raise ValueError("Only completed recordings can be published.")
@@ -81,11 +93,7 @@ def publish_capture(recording_dir, meta, archive=ARCHIVE):
             except OSError:
                 shutil.copy2(video, destination)
             poster = twitch / "thumbnail.jpg"
-            preview = subprocess.run([ffmpeg(), "-hide_banner", "-nostdin", "-loglevel", "error",
-                                      "-ss", str(min(length / 2, 60)), "-i", str(video),
-                                      "-frames:v", "1", "-vf", "scale=640:-2", str(poster)],
-                                     capture_output=True, timeout=30)
-            thumbnail = poster.name if preview.returncode == 0 and poster.is_file() and poster.stat().st_size else None
+            thumbnail = generate_thumbnail(video, poster, length)
             names = list(dict.fromkeys(category["game_name"] for category in meta.get("game_categories", [])
                                        if category.get("game_name")))
             write_json_file(event / "stream.json", {
