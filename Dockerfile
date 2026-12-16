@@ -17,7 +17,7 @@ COPY --from=build /app/frontend /app/frontend
 COPY recorder/ /app/recorder/
 COPY migration/ /app/migration/
 COPY utilities/ /app/utilities/
-RUN mkdir -p /app/frontend/.next/cache && chown 10001:10001 /app/frontend/.next/cache
+RUN mkdir -p /app/frontend/.next/cache /run/vault-youtube /var/lib/vault-youtube && touch /run/vault-youtube/.volume /var/lib/vault-youtube/.volume && chown -R 10001:10001 /app/frontend/.next/cache /run/vault-youtube /var/lib/vault-youtube
 USER 10001:10001
 WORKDIR /app/frontend
 EXPOSE 5000

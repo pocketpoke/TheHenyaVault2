@@ -1,5 +1,6 @@
 import { cache } from 'react';
 import { notFound, permanentRedirect, redirect } from 'next/navigation';
+import { YouTubeBrowserAdmin } from '../youtube-browser-admin';
 import Vault from '../vault';
 import { loadModels, loadMusic, loadPicturePreviews, loadPictures, loadStreams, type Stream } from '../catalog';
 import { findSearchHits } from '../search-index';
@@ -82,10 +83,11 @@ export default async function Home({ params, searchParams }: {
     return <Vault streams={[]} models={[]} songs={[]} {...viewerProps} />;
   }
   if (section === 'admin') {
-    if (path.length > 2 || (detail && detail !== 'recorder')) notFound();
+    if (path.length > 2 || (detail && !['recorder', 'youtube'].includes(detail))) notFound();
     if (!viewer) redirect('/account/login');
     if (!canManageAccounts) notFound();
     if (!detail) redirect('/admin/recorder');
+    if (detail === 'youtube') return <YouTubeBrowserAdmin />;
     return <Vault streams={[]} models={[]} songs={[]} {...viewerProps} />;
   }
   if (section === 'account') {

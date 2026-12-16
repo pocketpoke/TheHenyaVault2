@@ -2,6 +2,7 @@
 
 import os
 import re
+import shutil
 import subprocess
 import time
 from datetime import datetime, timedelta, timezone
@@ -22,6 +23,20 @@ def existing_video_id(source):
 
 
 def run_ytdlp(video_id, staging, shutdown, options, timeout):
+    cookies = Path(os.environ.get("VAULT_YOUTUBE_COOKIES", "/var/lib/vault-youtube/cookies.txt"))
+    with TemporaryDirectory(prefix="vault-youtube-auth-") as directory:
+        # yt-dlp writes its cookie jar back on exit. Keep the saved session read-only.
+        working_cookies = Path(directory) / "cookies.txt"
+        try:
+            shutil.copyfile(cookies, working_cookies)
+        except FileNotFoundError:
+            pass
+        if working_cookies.is_file():
+            options = ["--cookies", str(working_cookies), *options]
+        execute_ytdlp(video_id, staging, shutdown, options, timeout)
+
+
+def execute_ytdlp(video_id, staging, shutdown, options, timeout):
     args = [os.environ.get("YTDLP_BIN", "yt-dlp"), "--ignore-config", "--no-playlist", "--no-progress",
             "--js-runtimes", "node", "--socket-timeout", "30", *options,
             "-o", str(staging / "video.%(ext)s"), f"https://www.youtube.com/watch?v={video_id}"]

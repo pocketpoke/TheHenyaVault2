@@ -15,10 +15,10 @@ services:
     volumes:
       - ${VAULT_STATE_ROOT:?Set VAULT_STATE_ROOT}:/vault
       - ${VAULT_MEDIA_ROOT:?Set VAULT_MEDIA_ROOT}:/archive
+      - youtube-browser-control:/run/vault-youtube:ro
     networks:
       edge:
         aliases: [henya-vault-next]
-
   recorder:
     profiles: [recorder]
     image: ${VAULT_RECORDER_IMAGE:-henya-vault:local}
@@ -31,10 +31,35 @@ services:
     volumes:
       - ${VAULT_STATE_ROOT:?Set VAULT_STATE_ROOT}:/vault
       - ${VAULT_MEDIA_ROOT:?Set VAULT_MEDIA_ROOT}:/archive
+      - youtube-session:/var/lib/vault-youtube:ro
     working_dir: /app
     command: ["python", "-m", "recorder.worker"]
 
+  youtube-browser:
+    profiles: [youtube-browser]
+    image: henya-vault-youtube-browser:local
+    build:
+      context: .
+      dockerfile: recorder/youtube-browser.Dockerfile
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp:mode=1777]
+    shm_size: 256mb
+    mem_limit: 768m
+    pids_limit: 180
+    volumes:
+      - youtube-browser-control:/run/vault-youtube
+      - youtube-session:/var/lib/vault-youtube
+    networks: [youtube-browser]
+
+volumes:
+  youtube-browser-control:
+  youtube-session:
+
 networks:
+  youtube-browser:
   edge:
     external: true
     name: henyavault-edge

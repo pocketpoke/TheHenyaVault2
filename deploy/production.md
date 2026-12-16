@@ -65,3 +65,15 @@ Set `VAULT_ORIGIN` to the exact public HTTPS origin. For automatic legacy guest 
 4. Start the new recorder only after the old recorder has stopped, with `docker compose -f compose.production.yml --profile recorder up -d recorder`. Confirm it polls and can write to the archive before relying on it.
 
 The legacy Discord notifier is a separate service and is outside this release's cutover. Confirm how it will receive the new archive events before retiring its legacy data source.
+
+## Enable the YouTube sign-in browser
+
+After deploying a release that includes the YouTube browser, start the optional service from the release directory with the existing deployment project name and environment file.
+
+```sh
+docker compose --project-name henya-vault --env-file /srv/henya-vault/compose.env -f compose.production.yml --profile youtube-browser up -d --build youtube-browser
+```
+
+Run this again when an update changes the browser service. Update the pinned recorder image separately while it is idle to pick up the saved-session mount.
+
+Open **Admin tools → YouTube sign-in**, sign in inside the remote browser, and choose **Save YouTube session** after reaching YouTube. You can then use **Retry now** on a pending import. The browser has no published port or archive mount. The web container connects through a Unix socket, and the recorder reads the saved YouTube cookies from a separate private volume. **Clear saved session** removes the saved cookies. The sign-in browser closes after 15 minutes without input.

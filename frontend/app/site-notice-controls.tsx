@@ -1,7 +1,8 @@
 'use client';
 
 import { ActionIcon, Button, Group, Menu, Modal, Stack, Text, Textarea } from '@mantine/core';
-import { Check, Megaphone, Shield } from 'lucide-react';
+import { Check, Megaphone, Shield, Youtube } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 const themeOptions = [
@@ -53,6 +54,7 @@ export function AdminTools({ notice, onUpdate, themePreview, onThemePreview }: {
           setError('');
           setOpened(true);
         }}>Site notice</Menu.Item>
+        <Menu.Item component={Link} href="/admin/youtube" leftSection={<Youtube size={16} />}>YouTube sign-in</Menu.Item>
         <Menu.Divider />
         <Menu.Label>Theme preview · This browser</Menu.Label>
         {themeOptions.map(({ value, label }) => <Menu.Item key={value} role="menuitemradio"

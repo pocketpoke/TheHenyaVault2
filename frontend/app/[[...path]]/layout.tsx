@@ -14,7 +14,7 @@ export default async function VaultRouteLayout({ children, params }: {
     if (detail === 'recorder') permanentRedirect('/admin/recorder');
   }
   if (section === 'account' || section === 'admin') {
-    if (mode || (section === 'admin' && detail && detail !== 'recorder') ||
+    if (mode || (section === 'admin' && detail && !['recorder', 'youtube'].includes(detail)) ||
       (section === 'account' && detail && !['login', 'register', 'settings'].includes(detail))) notFound();
     const viewer = await vaultViewer();
     if (!viewer && (section === 'admin' || !detail || detail === 'settings')) redirect('/account/login');
