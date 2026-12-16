@@ -83,16 +83,14 @@ export function YouTubeBrowserAdmin() {
   return <Stack className="youtube-browser-admin">
     <div className="catalog-page-heading">
       <h1>YouTube sign-in</h1>
-      <p className="muted">Sign in to YouTube in the browser below, then save the session for VOD and chat downloads.</p>
+      <p className="muted">Sign in to YouTube in Chrome, then close the browser. The recorder reads the Chrome profile for VOD and chat downloads.</p>
     </div>
     <Group>
       {status?.open ? <>
-        <Button onClick={() => void change('save')} loading={busy}>Save YouTube session</Button>
-        <Button variant="default" onClick={() => void change('close')} disabled={busy}>Close browser</Button>
-      </> : <Button onClick={() => void change('start')} loading={busy}>Open sign-in browser</Button>}
-      {status?.saved && <Button variant="light" color="red" onClick={() => void change('clear')} disabled={busy}>Clear saved session</Button>}
+        <Button onClick={() => void change('close')} loading={busy}>Close Chrome</Button>
+      </> : <Button onClick={() => void change('start')} loading={busy}>Open Chrome</Button>}
     </Group>
-    <p role="status">{status?.saved ? 'A YouTube session is saved.' : 'No YouTube session is saved.'}</p>
+    <p role="status">{status?.saved ? 'The Chrome profile is available to the recorder.' : 'No Chrome profile is available yet.'}</p>
     {error && <Alert color="red" role="alert">{error}</Alert>}
     {status?.open && <div ref={browser} className="youtube-browser-screen" tabIndex={0} aria-label="Remote YouTube sign-in browser"
       onClick={event => {

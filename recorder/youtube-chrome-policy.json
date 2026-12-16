@@ -1,0 +1,10 @@
+{
+  "BrowserSignin": 0,
+  "SyncDisabled": true,
+  "PasswordManagerEnabled": false,
+  "DeveloperToolsAvailability": 2,
+  "DownloadRestrictions": 3,
+  "URLBlocklist": ["*"],
+  "URLAllowlist": ["https://youtube.com", "https://accounts.google.com", "https://www.google.com"],
+  "DefaultPopupsSetting": 2
+}

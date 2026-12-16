@@ -74,6 +74,6 @@ After deploying a release that includes the YouTube browser, start the optional 
 docker compose --project-name henya-vault --env-file /srv/henya-vault/compose.env -f compose.production.yml --profile youtube-browser up -d --build youtube-browser
 ```
 
-Run this again when an update changes the browser service. Update the pinned recorder image separately while it is idle to pick up the saved-session mount.
+Run this again when an update changes the browser service. The browser image uses the Linux x86-64 Google Chrome Stable package. Update the pinned recorder image separately while it is idle.
 
-Open **Admin tools → YouTube sign-in**, sign in inside the remote browser, and choose **Save YouTube session** after reaching YouTube. You can then use **Retry now** on a pending import. The browser has no published port or archive mount. The web container connects through a Unix socket, and the recorder reads the saved YouTube cookies from a separate private volume. **Clear saved session** removes the saved cookies. The sign-in browser closes after 15 minutes without input.
+Open **Admin tools → YouTube sign-in**, sign in using Chrome, and choose **Close Chrome** before selecting **Retry now** on a pending import. The browser has no published port or archive mount. The web container connects through a Unix socket, and the recorder reads the dedicated Chrome profile from a separate private volume mounted read-only. The browser closes after 15 minutes without input, and the profile persists across restarts.

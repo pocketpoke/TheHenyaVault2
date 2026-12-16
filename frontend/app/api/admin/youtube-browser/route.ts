@@ -3,7 +3,7 @@ import type { NextRequest } from 'next/server';
 import { administratorMutation } from '../../../vod-access';
 
 const socketPath = '/run/vault-youtube/browser.sock';
-const actions = new Set(['status', 'start', 'frame', 'click', 'scroll', 'key', 'text', 'save', 'close', 'clear']);
+const actions = new Set(['status', 'start', 'frame', 'click', 'scroll', 'key', 'text', 'close']);
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 
 export async function POST(request: NextRequest) {
