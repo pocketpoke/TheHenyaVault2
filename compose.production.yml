@@ -43,9 +43,10 @@ services:
       dockerfile: recorder/youtube-browser.Dockerfile
     restart: unless-stopped
     cap_drop: [ALL]
+    init: true
     security_opt: [no-new-privileges:true]
     read_only: true
-    tmpfs: [/tmp:mode=1777]
+    tmpfs: [/tmp:mode=1777, /tmp/.X11-unix:mode=1777]
     shm_size: 256mb
     mem_limit: 768m
     pids_limit: 180
